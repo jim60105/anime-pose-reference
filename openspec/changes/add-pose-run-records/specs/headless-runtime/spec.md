@@ -28,12 +28,12 @@
 
 ### Requirement: 執行紀錄的保留與失敗處理
 
-系統 SHALL 只保留最近 20 筆執行紀錄，讀取端看不到寫到一半的紀錄。寫入或清理紀錄失敗時，SHALL 在 stderr 警告，出圖指令的結束狀態與 stdout 維持不變。
+系統 SHALL 對 `preview` 與 `render` 各保留最近 20 筆執行紀錄，讀取端看不到寫到一半的紀錄。寫入或清理紀錄失敗時，SHALL 在 stderr 警告，出圖指令的結束狀態與 stdout 維持不變。
 
 #### Scenario: 超過保留數量
 
-- **WHEN** 已有 20 筆紀錄，再新增一筆
-- **THEN** 最舊的一筆被移除，其餘依時間由新到舊列出
+- **WHEN** 已有 20 筆 `preview` 與 20 筆 `render` 紀錄，再新增一筆 `render`
+- **THEN** 只移除最舊的 `render`，全部 `preview` 保留，兩種紀錄合併後依時間由新到舊列出
 
 #### Scenario: 紀錄目錄無法寫入
 

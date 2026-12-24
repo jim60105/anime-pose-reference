@@ -54,7 +54,8 @@ export type RunRecord = {
   image: 'debug_sheet' | 'color' | null;
 };
 export const studioDirectory = () => process.env.ANIME_POSE_STUDIO_DIR || join(root, 'out/.studio');
-export function recordRun(run: Omit<RunRecord, 'id' | 'createdAt'>, image: Buffer | null): RunRecord;
+export function newRun(fields: Omit<RunRecord, 'id' | 'createdAt'>): RunRecord; // no I/O
+export function recordRun(run: RunRecord, image: Buffer | null): void;
 export function listRuns(): RunRecord[]; // newest first
 export function readRunImage(id: string): Buffer;
 ```
@@ -64,11 +65,12 @@ export function readRunImage(id: string): Buffer;
 - 每筆紀錄是 `runs/<id>/`，內含 `run.json` 與選用的 `image.png`。先寫到 `runs/.tmp-<id>/`，再以 `renameSync` 改名。目錄權限為 `0700`，檔案為 `0600`。
 - `image` 為 `null` 表示沒有圖片，供儲存成功但重拍失敗時使用。`recordRun` 的 `image` 參數與該欄位不一致時拋錯。
 - `listRuns` 只讀符合 ID 格式的目錄，以 `z.strictObject` 驗證，略過失敗項目，依 ID 遞減排序。目錄不存在時回傳空陣列。
-- 清理在改名後執行，移除第 21 筆起的合法目錄，以及修改時間超過一小時的 `.tmp-*`。使用 `rmSync(path, { recursive: true, force: true })`，容許多個行程同時清理。
+- 清理在改名後執行，依 `mode` 分組移除各組第 21 筆起的合法目錄，以及修改時間超過一小時的 `.tmp-*`。使用 `rmSync(path, { recursive: true, force: true })`，容許多個行程同時清理。分組可避免連續 `render` 擠掉四視圖。
+- `newRun` 與寫檔分開，讓伺服器在寫入紀錄失敗時仍能以記憶體中的紀錄繼續運作。
 
 ### CLI 接入
 
-動作開頭以 `readSource(locatePose(file))` 取代 `loadPose(file)`。所有輸出檔寫完、`print` 之前呼叫 `recordRun`，`source` 為 `cli`。`preview` 傳 `output.images.debug_sheet`，`render` 傳 `output.images.color`。只在此呼叫外包 `try/catch`，失敗時執行 `console.error('執行紀錄寫入失敗：' + error.message)`。stdout JSON 不新增欄位。
+動作開頭以 `readSource(locatePose(file))` 取代 `loadPose(file)`。所有輸出檔寫完、`print` 之前呼叫 `recordRun(newRun({ … }), image)`，`source` 為 `cli`。`preview` 傳 `output.images.debug_sheet`，`render` 傳 `output.images.color`。只在此呼叫外包 `try/catch`，失敗時執行 `console.error('執行紀錄寫入失敗：' + error.message)`。stdout JSON 不新增欄位。
 
 `test/render.test.mjs` 的共用 `env` 加入 `ANIME_POSE_STUDIO_DIR: file('studio')`，讓測試不碰使用者的紀錄。
 

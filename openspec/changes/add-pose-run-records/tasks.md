@@ -6,12 +6,12 @@
 
 ## 2. 執行紀錄
 
-- [ ] 2.1 依「紀錄格式」新增 `src/runs.ts`。新增 `test/runs.test.mjs`，每項測試以暫存目錄設定 `ANIME_POSE_STUDIO_DIR`，涵蓋寫入與讀回、21 筆時移除最舊一筆、由新到舊排序、略過損壞的 `run.json`、拒絕含 `../` 的 ID、目錄不存在時回傳空陣列、`image` 與參數不一致時拋錯。執行 `npm run build && node --test test/runs.test.mjs`，全部通過。
+- [ ] 2.1 依「紀錄格式」新增 `src/runs.ts`。新增 `test/runs.test.mjs`，每項測試以暫存目錄設定 `ANIME_POSE_STUDIO_DIR`，涵蓋寫入與讀回、同一 `mode` 達 21 筆時只移除該 `mode` 最舊一筆、由新到舊排序、略過損壞的 `run.json`、拒絕含 `../` 的 ID、目錄不存在時回傳空陣列、`image` 與參數不一致時拋錯。執行 `npm run build && node --test test/runs.test.mjs`，全部通過。
 
 ## 3. CLI 接入
 
 - [ ] 3.1 依「CLI 接入」修改 `src/cli.ts` 與 `test/render.test.mjs` 的共用 `env`。在 `test/render.test.mjs` 新增測試：分別執行 `preview` 與 `render`，比對紀錄圖片與輸出檔位元組相同，從另一個工作目錄以相對路徑執行時 `poseFile` 正確，無效姿勢不新增紀錄，將 `ANIME_POSE_STUDIO_DIR` 指向普通檔案時指令成功且 stderr 含「執行紀錄寫入失敗」。執行 `npm run build && node --test test/render.test.mjs`，全部通過。
-- [ ] 3.2 在 `README.md` 的「產物」說明紀錄位置、保留 20 筆與 `ANIME_POSE_STUDIO_DIR`，在 `AGENTS.md` 的架構段落加入 `src/runs.ts`。依文件執行一次 `node dist/cli.js preview wave-casual --out out/check`，確認 `out/.studio/runs/` 新增一筆且 `git status --short` 未列出它。
+- [ ] 3.2 在 `README.md` 的「產物」說明紀錄位置、兩種指令各保留 20 筆與 `ANIME_POSE_STUDIO_DIR`，在 `AGENTS.md` 的架構段落加入 `src/runs.ts`。依文件執行一次 `node dist/cli.js preview wave-casual --out out/check`，確認 `out/.studio/runs/` 新增一筆且 `git status --short` 未列出它。
 
 ## 4. 整合
 
