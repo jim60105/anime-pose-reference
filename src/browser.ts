@@ -9,7 +9,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import { assignParts, material, palette, type Pass } from './materials.js';
 import { canvas, project, png, type Joints } from './projection.js';
-import { handRect, serializeReference } from './reference.js';
+import { classifyGeometry, handRect, serializeReference } from './reference.js';
+import { capturePass, expandExclusion, meshExclusion, type Evidence } from './occlusion.js';
 import { sheet } from './sheet.js';
 import type { Bone, Vec } from './pose.js';
 
@@ -22,6 +23,7 @@ window.renderPose = async ({
   normalY,
   svgReference,
   handDetail,
+  skeletonOcclusion,
 }) => {
   const loader = new GLTFLoader().register((p) => new VRMLoaderPlugin(p));
   const gltf = await loader.loadAsync('/avatar.vrm');
@@ -94,15 +96,20 @@ window.renderPose = async ({
   cam.updateMatrixWorld();
   const point = new T.Vector3();
   const screen = new T.Box3();
+  const exclusions: T.Box2[] = [];
   let min = Infinity,
     max = -Infinity;
   for (const mesh of meshes.keys()) {
+    const exclusion = skeletonOcclusion && style === 'vrm' && meshExclusion(mesh);
+    if (exclusion) exclusions.push(exclusion);
     const matrix = new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld);
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
       mesh.getVertexPosition(i, point).applyMatrix4(matrix);
-      min = Math.min(min, -point.z);
-      max = Math.max(max, -point.z);
+      const distance = -point.z;
+      min = Math.min(min, distance);
+      max = Math.max(max, distance);
       screen.expandByPoint(point.applyMatrix4(cam.projectionMatrix));
+      if (exclusion) expandExclusion(exclusion, point, distance < cam.near, w, h);
     }
   }
   const lo = screen.min,
@@ -144,11 +151,17 @@ window.renderPose = async ({
   r.setSize(w, h, false);
   const reference = svgReference || handDetail;
   const color = reference ? canvas(w, h) : undefined;
+  const evidence: Evidence | undefined = skeletonOcclusion ? { min, max, exclusions } : undefined;
+  const scratch = evidence && canvas(w, h);
   for (const pass of ['color', 'silhouette', 'depth', 'normal', 'part_id'] as const) {
     setPass(pass === 'color' && style === 'mannequin' ? 'mannequin' : pass);
     r.setClearColor(pass === 'color' ? 0xf3f5f6 : 0);
     r.render(scene, cam);
     if (pass === 'color') color?.drawImage(r.domElement, 0, 0);
+    if (scratch && evidence) {
+      if (pass === 'depth') evidence.depth = capturePass(scratch, r.domElement);
+      if (pass === 'part_id') evidence.parts = capturePass(scratch, r.domElement);
+    }
     images[pass] = png(r.domElement);
   }
   const skeleton = project(
@@ -160,6 +173,7 @@ window.renderPose = async ({
     reference,
   );
   images.openpose = skeleton.image;
+  if (evidence && skeleton.geometry) classifyGeometry(skeleton.geometry, evidence);
   const svgs: Output['svgs'] = reference ? {} : undefined;
   const skippedHands: Output['skippedHands'] = handDetail ? {} : undefined;
   if (skippedHands && color && skeleton.geometry && svgs) {

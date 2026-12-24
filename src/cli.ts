@@ -55,7 +55,8 @@ for (const mode of ['preview', 'render'] as const) {
   if (mode === 'render')
     command
       .option('--svg-reference', '輸出可編輯的骨架 SVG 與彩圖疊圖')
-      .option('--hand-detail', '輸出放大四倍的左右手彩圖與骨架 SVG');
+      .option('--hand-detail', '輸出放大四倍的左右手彩圖與骨架 SVG')
+      .option('--skeleton-occlusion', '在全圖或手部骨架標示骨段遮擋');
   command
     .description(mode === 'preview' ? '產生四視圖與報告' : '輸出六通道與關節座標')
     .option(
@@ -68,6 +69,8 @@ for (const mode of ['preview', 'render'] as const) {
     .addOption(new Option('--normal-x <direction>').choices(['right', 'left']).default('right'))
     .addOption(new Option('--normal-y <direction>').choices(['up', 'down']).default('up'))
     .action(async (file, opt) => {
+      if (opt.skeletonOcclusion && !opt.svgReference && !opt.handDetail)
+        throw Error('--skeleton-occlusion 需搭配 --svg-reference 或 --hand-detail');
       const { pose, warnings } = check(loadPose(file), opt.clamp, opt.limits);
       const { output, info } = await run({
         mode,
@@ -79,6 +82,7 @@ for (const mode of ['preview', 'render'] as const) {
         normalY: opt.normalY,
         svgReference: opt.svgReference,
         handDetail: opt.handDetail,
+        skeletonOcclusion: opt.skeletonOcclusion,
       });
       if (!output) throw Error('缺少渲染結果');
       const svg = output.svgs?.skeleton;

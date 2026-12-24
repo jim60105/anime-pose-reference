@@ -9,9 +9,10 @@ import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
 import { chromium } from 'playwright';
 import { Vector3 } from 'three';
+import { serializeReference } from '../dist/reference.js';
 
 test('preview rejects reference options without writing files', async () => {
-  for (const flag of ['--svg-reference', '--hand-detail']) {
+  for (const flag of ['--svg-reference', '--hand-detail', '--skeleton-occlusion']) {
     const out = file('invalid-preview' + flag);
     await assert.rejects(
       run(process.execPath, [cli, 'preview', 'wave-casual', flag, '-o', out], { env }),
@@ -20,6 +21,52 @@ test('preview rejects reference options without writing files', async () => {
     assert.ok(!existsSync(out));
   }
 });
+
+test('occlusion requires a render target before writing', async () => {
+  const out = file('missing-target');
+  await assert.rejects(
+    run(process.execPath, [cli, 'render', 'wave-casual', '--skeleton-occlusion', '-o', out], { env }),
+    (e) => e.code > 0 && e.stderr.includes('--svg-reference') && e.stderr.includes('--hand-detail'),
+  );
+  assert.ok(!existsSync(out));
+});
+
+async function checkStrokeLayers(page) {
+  const front = {
+    a: { name: 'rightLowerArm', x: 12, y: 4 },
+    b: { name: 'rightHand', x: 12, y: 36 },
+    width: 4,
+    segments: [{ start: 0, end: 1, visibility: 'visible' }],
+  };
+  const back = {
+    a: { name: 'leftLowerArm', x: 4, y: 20 },
+    b: { name: 'leftHand', x: 47, y: 20 },
+    width: 4,
+    segments: [
+      { start: 0, end: 24 / 43, visibility: 'occluded' },
+      { start: 24 / 43, end: 40 / 43, visibility: 'unknown' },
+      { start: 40 / 43, end: 1, visibility: 'occluded' },
+    ],
+  };
+  const svg = serializeReference({ edges: [front, back], joints: new Map() }, 50, 40);
+  const [dash, gap, crossing, unknown, shortStart, shortGap] = await page.evaluate(async (svg) => {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    for (const stroke of doc.querySelectorAll('[data-edge]'))
+      stroke.setAttribute('stroke', stroke.dataset.edge.includes('right') ? 'red' : 'blue');
+    const img = new Image();
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(doc));
+    await img.decode();
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return [6, 8, 12, 36, 44, 45].map((x) => [...ctx.getImageData(x, 20, 1, 1).data]);
+  }, svg);
+  assert.deepEqual(dash, [0, 0, 255, 255]);
+  assert.equal(gap[3], 0);
+  assert.deepEqual(crossing, [255, 0, 0, 255]);
+  assert.ok(Math.abs(unknown[3] - 127.5) < 1);
+  assert.ok(shortStart[3] > 0);
+  assert.equal(shortGap[3], 0);
+}
 
 function wristPixel({ position, target, focalLengthMm, rollDeg }, wrist) {
   const eye = new Vector3(...position);
@@ -94,9 +141,18 @@ async function readReference(page, folder, name) {
         ...attr(el, 'x1', 'y1', 'x2', 'y2', 'stroke-width'),
       ]);
       const root = doc.documentElement;
+      const segments = [...doc.querySelectorAll('use[data-edge]')].map((use) => {
+        const line = doc.getElementById(use.getAttribute('href').slice(1));
+        return {
+          edge: use.dataset.edge, state: use.dataset.visibility,
+          points: attr(line, 'x1', 'y1', 'x2', 'y2'),
+          dash: use.getAttribute('stroke-dasharray')?.split(' ').map(Number),
+        };
+      });
       const result = {
         dots,
         lines,
+        segments,
         size: attr(root, 'width', 'height'),
         view: root.getAttribute('viewBox'),
       };
@@ -106,8 +162,7 @@ async function readReference(page, folder, name) {
           crop: attr(root, 'data-x', 'data-y', 'data-width', 'data-height', 'data-scale'),
         };
       const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 384;
+      [canvas.width, canvas.height] = result.size;
       const ctx = canvas.getContext('2d');
       async function draw(src) {
         const image = new Image();
@@ -274,6 +329,7 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   const browser = await chromium.launch({ executablePath: info.executablePath });
   t.after(() => browser.close());
   const page = await browser.newPage();
+  await checkStrokeLayers(page);
   const path = file('pose.json');
   function pose(id, more = {}) {
     writeFileSync(
@@ -426,6 +482,43 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   for (const name of [...handFiles, ...fullFiles]) {
     assert.ok(!reuse.files.includes(name));
     assert.ok(existsSync(file('combined', name)));
+  }
+  // Aim through the torso at the far hand so the same finger has multiple states.
+  pose('wave-casual', {
+    camera: { position: [-3, 2.7, -0.35], target: [0, 0.97, 0], resolution: [640, 640], focalLengthMm: 56 },
+  });
+  await call('render', path, '--hand-detail', '--svg-reference', '-o', file('baseline'));
+  for (const [folder, options] of [['layered', ['--svg-reference']], ['detail', []]]) {
+    const rendered = await call('render', path, '--skeleton-occlusion', '--hand-detail', ...options, '-o', file(folder));
+    assert.deepEqual(rendered.files.sort(), [...plain.files, ...handFiles, ...(options.length ? fullFiles : [])].sort());
+    assert.deepEqual(rendered.files, readdirSync(file(folder)).sort());
+    assert.deepEqual(rendered.skippedHands, {});
+    for (const name of ['color', 'openpose', 'silhouette', 'part_id', 'depth', 'normal', 'hand-left', 'hand-right'])
+      sameImage('baseline', folder, name);
+    assert.deepEqual(meta('baseline', 'keypoints'), meta(folder, 'keypoints'));
+  }
+  const full = await readReference(page, 'layered', 'skeleton');
+  assert.ok(img('layered', 'skeleton-overlay').data.equals(PNG.sync.read(Buffer.from(full.combined, 'base64')).data));
+  assert.ok(full.segments.some((s) => s.state === 'visible'));
+  const finger = full.segments.filter((s) => s.edge === 'edge-leftHand-leftIndexProximal');
+  assert.ok(finger.some((s) => s.state === 'occluded'));
+  assert.ok(finger.some((s) => s.state === 'unknown'));
+  for (const side of ['left', 'right']) {
+    const hand = await readReference(page, 'layered', 'hand-' + side);
+    assert.deepEqual(hand.segments, (await readReference(page, 'detail', 'hand-' + side)).segments);
+    const ids = expectedGeometry(meta('layered', 'keypoints').people[0], side).edges;
+    const expected = full.segments.filter((s) => ids.includes(s.edge));
+    assert.deepEqual(new Set(hand.segments.map((s) => s.edge)), new Set(ids));
+    assert.equal(hand.segments.length, expected.length);
+    const [x, y, , , scale] = hand.crop;
+    for (const [i, { edge, state, points, dash }] of hand.segments.entries()) {
+      const original = expected[i];
+      assert.equal(edge, original.edge);
+      assert.equal(state, original.state);
+      if (state === 'occluded') assert.deepEqual(dash, [4 * scale, 2 * scale]);
+      for (const k of [0, 2])
+        near([x + points[k] / scale, y + points[k + 1] / scale], original.points.slice(k, k + 2));
+    }
   }
   const wrist = new Vector3(...a.joints.leftHand);
   const index = new Vector3(...a.joints.leftIndexProximal);

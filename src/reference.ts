@@ -1,4 +1,5 @@
 import type { Vec } from './pose.js';
+import { classifyEdge, type Evidence, type Segment } from './occlusion.js';
 
 export const bodyNames = [
   'nose',
@@ -32,6 +33,7 @@ export const handNames = { left: fingers('left'), right: fingers('right') };
 export const handParent = (i: number) => ((i - 1) % 4 === 0 ? 0 : i - 1);
 
 type Joint = { name: string; x: number; y: number; depth: number; estimated: boolean; radius: number };
+export type Edge = { a: Joint; b: Joint; width: number; segments?: Segment[] };
 
 export function buildGeometry(
   body: Vec[],
@@ -44,7 +46,7 @@ export function buildGeometry(
   radius: number,
 ) {
   const joints = new Map<string, Joint>();
-  const edges: { a: Joint; b: Joint; width: number }[] = [];
+  const edges: Edge[] = [];
   function add(names: string[], points: Vec[], size: number) {
     points.forEach(([x, y, valid], i) => {
       const name = names[i],
@@ -85,6 +87,10 @@ export function buildGeometry(
 }
 
 type Geometry = ReturnType<typeof buildGeometry>;
+export function classifyGeometry({ edges }: Geometry, evidence: Evidence) {
+  for (const edge of edges) edge.segments = classifyEdge(edge, evidence, edges);
+}
+
 export type Side = keyof typeof handNames;
 export type HandSkip = 'missing-wrist' | 'insufficient-fingers' | 'too-large';
 type HandRect = { side: Side; x: number; y: number; width: number; height: number; scale: 4 };
@@ -128,12 +134,36 @@ export function serializeReference({ joints, edges }: Geometry, w: number, h: nu
   const bounds = crop
     ? ` data-x="${x0}" data-y="${y0}" data-width="${crop.width}" data-height="${crop.height}" data-scale="${scale}"`
     : '';
-  const lines = [];
-  for (const { a, b, width } of edges) {
+  const lines: string[] = [];
+  const layers: Record<Segment['visibility'], string[]> = { occluded: [], unknown: [], visible: [] };
+  for (const { a, b, width, segments } of edges) {
     if (names && (!names.includes(a.name) || !names.includes(b.name))) continue;
-    lines.push(
-      `<g id="edge-${a.name}-${b.name}"><line x1="${(a.x - x0) * scale}" y1="${(a.y - y0) * scale}" x2="${(b.x - x0) * scale}" y2="${(b.y - y0) * scale}" stroke-width="${width * scale}"/></g>`,
-    );
+    const id = `edge-${a.name}-${b.name}`;
+    let x = (a.x - x0) * scale, y = (a.y - y0) * scale;
+    const x2 = (b.x - x0) * scale, y2 = (b.y - y0) * scale;
+    if (!segments) {
+      lines.push(`<g id="${id}"><line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke-width="${width * scale}"/></g>`);
+      continue;
+    }
+    const definitions = [];
+    for (const [i, { end, visibility }] of segments.entries()) {
+      const key = `${id}-${i}`;
+      const u = end === 1 ? x2 : (a.x + (b.x - a.x) * end - x0) * scale;
+      const v = end === 1 ? y2 : (a.y + (b.y - a.y) * end - y0) * scale;
+      definitions.push(`<line id="${key}" x1="${x}" y1="${y}" x2="${u}" y2="${v}"/>`);
+      let style = '';
+      if (visibility === 'unknown') style = ' opacity="0.5"';
+      if (visibility === 'occluded') {
+        style = ` stroke-dasharray="${4 * scale} ${2 * scale}"`;
+        // Keep a gap even when the entire run fits inside the first dash.
+        const length = Math.hypot(u - x, v - y);
+        if (length < 6 * scale) style += ` stroke-dashoffset="${5 * scale - length / 2}"`;
+      }
+      layers[visibility].push(`<use href="#${key}" data-edge="${id}" data-visibility="${visibility}" stroke="#16265c" stroke-width="${width * scale}"${style}/>`);
+      x = u;
+      y = v;
+    }
+    lines.push(`<g id="${id}">${definitions.join('')}</g>`);
   }
   const dots = [];
   for (const { name, x, y, radius, estimated } of joints.values()) {
@@ -142,8 +172,11 @@ export function serializeReference({ joints, edges }: Geometry, w: number, h: nu
       `<circle id="joint-${name}" cx="${(x - x0) * scale}" cy="${(y - y0) * scale}" r="${radius * scale}"${estimated ? ' data-estimated="true"' : ''}/>`,
     );
   }
+  const strokes = edges[0]?.segments
+    ? `<defs>${lines.join('\n')}</defs>\n<g id="edges">${layers.occluded.join('\n')}${layers.unknown.join('\n')}${layers.visible.join('\n')}</g>`
+    : `<g id="edges" stroke="#16265c" stroke-linecap="round">${lines.join('\n')}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${bounds}>
-<g id="edges" stroke="#16265c" stroke-linecap="round">${lines.join('\n')}</g>
+${strokes}
 <g id="joints" fill="#ff4724">${dots.join('\n')}</g>
 </svg>`;
 }
