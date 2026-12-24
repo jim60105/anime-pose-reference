@@ -17,4 +17,4 @@
 
 ## 4. 整合
 
-- [ ] 4.1 執行 `npm test` 與 `npx openspec validate add-pose-studio-saving --strict`，結束狀態皆為 0。
+- [x] 4.1 執行 `npm test` 與 `npx openspec validate add-pose-studio-saving --strict`，結束狀態皆為 0。
