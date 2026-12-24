@@ -12,8 +12,9 @@
 
 - `src/pose.ts` 以 Zod 4 定義姿勢格式。修改格式時從這裡產生型別與 JSON Schema。繼承姿勢時，新的旋轉向量會取代全部三軸，明確指定的指骨角度優先於手勢預設值。
 - `src/cli.ts` 透過 `src/worker.ts` 呼叫 `src/backend.ts`。Playwright 可重用 Chromium，但每次渲染都要在獨立頁面載入模型。`src/browser.ts` 以 Three.js 與 `@pixiv/three-vrm` 操作正規化骨骼。角色面向 +Z，+Y 向上，左右以角色為準。
+- `src/stage.ts` 的 `loadAvatar` 與 `poseAvatar` 負責載入模型與擺姿。無頭渲染（`src/browser.ts`）與網頁的 3D 畫面（`src/studio/viewport.ts`）都必須經由它擺姿，勿在其他地方另寫一套流程。這支模組會打包進瀏覽器，從 `src/pose.ts` 只能匯入型別。
 - `src/runs.ts` 在 `preview` 與 `render` 成功後寫入 `out/.studio/runs/` 的執行紀錄，兩種指令各保留 20 筆，失敗時只在 stderr 警告。紀錄的姿勢路徑與版本取自 `src/pose.ts` 的 `readSource`。執行 CLI 的測試須以 `ANIME_POSE_STUDIO_DIR` 指向暫存目錄，以免擠掉使用者的紀錄。
-- `src/studio/` 是 `studio` 指令的網頁伺服器，以 `node:http` 實作，不引入網頁框架。`server.ts` 以每次啟動更換的權杖保護所有路徑，有網頁連線時每 500 ms 依執行紀錄重算 `protocol.ts` 的 `StudioState`，內容改變才以 SSE 推送。`page.ts`、`index.html`、`studio.css` 由 esbuild 打包到 `dist/web/`。網頁只能以紀錄 ID 取得圖片，寫入文字一律使用 `textContent`。測試在同一行程以 `startStudio({ host: '127.0.0.1', port: 0 })` 啟動伺服器。
+- `src/studio/` 是 `studio` 指令的網頁伺服器，以 `node:http` 實作，不引入網頁框架。`server.ts` 以每次啟動更換的權杖保護所有路徑，有網頁連線時每 500 ms 依執行紀錄重算 `protocol.ts` 的 `StudioState`，內容改變才以 SSE 推送。`page.ts`、`index.html`、`studio.css` 由 esbuild 打包到 `dist/web/`。網頁只能以紀錄 ID 取得圖片與模型，寫入文字一律使用 `textContent`。`test/vrm0-fixture.mjs` 在測試的暫存目錄由內建人偶轉出 VRM 0.x 模型。測試在同一行程以 `startStudio({ host: '127.0.0.1', port: 0 })` 啟動伺服器。
 - `src/projection.ts` 與 `src/reference.ts` 共用關節投影。各通道須沿用同一相機與解析度。手部特寫從原圖裁切後放大四倍，沿用 `src/occlusion.ts` 根據原圖深度與部位判定的骨段。證據不足時保留 `unknown`。
 
 ## 建置與驗證
