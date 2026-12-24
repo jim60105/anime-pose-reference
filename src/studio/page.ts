@@ -181,7 +181,7 @@ function connect() {
     latest = state;
     render();
     if (state.current) viewport.show(state.current).catch(() => {});
-    else viewport.clear();
+    else viewport.clear(state.runs.length === 0);
   });
   events.addEventListener('error', () => {
     if (events !== source) return;

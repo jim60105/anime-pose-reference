@@ -300,9 +300,14 @@ export function startStudio(options: { host: string; port: number }): Promise<St
     const stream = handle.createReadStream({ start: 0, end: size - 1 });
     let sent = 0;
     stream.on('data', (chunk) => (sent += chunk.length));
-    // pipeline closes the file when the client disconnects early.
+    // Captured now: once the response ends, it no longer holds the socket.
+    const socket = res.socket;
+    // pipeline closes the file when the client disconnects early. A short read must drop the
+    // connection, or the client would wait for bytes that Content-Length still promises.
     pipeline(stream, res, (error) => {
-      if (error || sent !== size) res.destroy();
+      if (!error && sent === size) return;
+      res.destroy();
+      socket?.destroy();
     });
   }
 

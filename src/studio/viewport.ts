@@ -9,8 +9,11 @@ import type { Current } from './protocol.js';
 
 export type Viewport = {
   show(current: Current): Promise<Posed>;
-  /** Shows the waiting message and cancels pending work, for states without a current pose. */
-  clear(): void;
+  /**
+   * Cancels pending work for states without a current pose. `waiting` tells the first run apart
+   * from runs whose pose cannot be shown.
+   */
+  clear(waiting: boolean): void;
   setFingers(visible: boolean): void;
   dispose(): void;
 };
@@ -36,6 +39,8 @@ export const isFinger = (name: string) => /Thumb|Index|Middle|Ring|Little/.test(
 const fingerJoints = Object.values(VRMHumanBoneName).filter(isFinger);
 const messages = {
   waiting: '等待首次出圖後顯示 3D 姿勢',
+  none: '目前沒有可顯示的姿勢',
+  loading: '模型載入中…',
   missing: '找不到模型檔',
   webgl: '無法建立 WebGL2，這個瀏覽器無法顯示 3D 畫面。',
 };
@@ -95,6 +100,8 @@ export function createViewport(container: HTMLElement): Viewport {
     controls.target.set(0, 0.85, 0);
     controls.addEventListener('change', requestRender);
     controls.update();
+    // Rendering is on demand, so a restored context needs one explicit frame.
+    renderer.domElement.addEventListener('webglcontextrestored', requestRender);
   }
 
   function setMessage(text: string | null) {
@@ -260,6 +267,8 @@ export function createViewport(container: HTMLElement): Viewport {
       throw Error(messages.missing);
     }
     if (installed?.key !== key) {
+      // Keep a visible character on screen while the next model loads.
+      if (!installed || !message.hidden) setMessage(messages.loading);
       try {
         await (loading?.key === key ? loading.promise : startLoad(key, current.runId));
       } catch (error) {
@@ -276,10 +285,10 @@ export function createViewport(container: HTMLElement): Viewport {
 
   return {
     show,
-    clear() {
+    clear(waiting) {
       seq++;
       loading = null;
-      setMessage(renderer ? messages.waiting : messages.webgl);
+      setMessage(renderer ? (waiting ? messages.waiting : messages.none) : messages.webgl);
     },
     setFingers(visible) {
       fingers.style.display = visible ? '' : 'none';
