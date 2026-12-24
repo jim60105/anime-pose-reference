@@ -12,7 +12,7 @@ import { project, png, type Joints } from './projection.js';
 import { sheet } from './sheet.js';
 import type { Bone, Vec } from './pose.js';
 
-window.renderPose = async ({ pose, mode, style, warnings, normalY }) => {
+window.renderPose = async ({ pose, mode, style, warnings, normalX, normalY }) => {
   const loader = new GLTFLoader().register((p) => new VRMLoaderPlugin(p));
   const gltf = await loader.loadAsync('/avatar.vrm');
   const vrm: VRM = gltf.userData.vrm;
@@ -109,7 +109,7 @@ window.renderPose = async ({ pose, mode, style, warnings, normalY }) => {
   const r = new T.WebGLRenderer({ antialias: mode === 'preview', preserveDrawingBuffer: true });
   function setPass(pass: Pass) {
     for (const [mesh, original] of meshes) {
-      const make = (m: T.Material) => material(m, pass, min, max, normalY);
+      const make = (m: T.Material) => material(m, pass, min, max, normalX, normalY);
       mesh.material = Array.isArray(original) ? original.map(make) : make(original);
     }
   }

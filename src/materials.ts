@@ -63,7 +63,14 @@ export function assignParts(mesh: T.Mesh, vrm: VRM) {
   mesh.geometry.setAttribute('sideColor', new T.BufferAttribute(side, 3));
 }
 export type Pass = 'color' | 'mannequin' | 'debug' | 'depth' | 'normal' | 'silhouette' | 'part_id';
-export function material(source: T.Material, pass: Pass, min: number, max: number, normalY: string) {
+export function material(
+  source: T.Material,
+  pass: Pass,
+  min: number,
+  max: number,
+  normalX: 'right' | 'left',
+  normalY: 'up' | 'down',
+) {
   if (pass === 'color') return source;
   const original = source as T.MeshStandardMaterial & { isOutline?: boolean };
   const m = new T.MeshStandardMaterial({
@@ -85,9 +92,10 @@ export function material(source: T.Material, pass: Pass, min: number, max: numbe
         '#include <begin_vertex>\n vPart=partColor; vSide=sideColor;',
       );
     shader.fragmentShader =
-      'flat varying vec3 vPart; varying vec3 vSide; uniform vec2 uRange; uniform float uY;\n' +
+      'flat varying vec3 vPart; varying vec3 vSide; uniform vec2 uRange; uniform float uX, uY;\n' +
       shader.fragmentShader;
     shader.uniforms.uRange = { value: new T.Vector2(min, Math.max(0.000001, max - min)) };
+    shader.uniforms.uX = { value: normalX === 'right' ? 1 : -1 };
     shader.uniforms.uY = { value: normalY === 'up' ? 1 : -1 };
     if (pass === 'debug' || pass === 'mannequin') {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -101,7 +109,7 @@ export function material(source: T.Material, pass: Pass, min: number, max: numbe
     const value = {
       silhouette: 'vec3(1.0)',
       depth: 'vec3(1.0-0.85*clamp((vViewPosition.z-uRange.x)/uRange.y,0.0,1.0))',
-      normal: '0.5+0.5*normalize(normal)*vec3(1.0,uY,1.0)',
+      normal: '0.5+0.5*normalize(normal)*vec3(uX,uY,1.0)',
       part_id: 'vPart',
     }[pass];
     shader.fragmentShader =

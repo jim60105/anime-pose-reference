@@ -20,6 +20,7 @@ try {
       mode: 'preview',
       model,
       style: 'vrm',
+      normalX: 'right',
       normalY: 'up',
       warnings,
     });
