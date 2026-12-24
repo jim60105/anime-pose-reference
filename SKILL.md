@@ -9,7 +9,7 @@ description: >-
 
 # Pose a VRM avatar and render drawing references
 
-Run commands from the `anime-pose-reference` project root. For the first build, follow the installation instructions in the project's `README.md`.
+Run commands from the `anime-pose-reference` project root. For the first build, follow the [installation instructions](README.md#安裝與第一張圖) in the project's README.
 
 Use the built-in mannequin by default. To switch avatars, add `--model /path/to/avatar.vrm` to both `preview` and `render`. Use a trusted local VRM file with embedded resources.
 

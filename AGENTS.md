@@ -25,7 +25,7 @@
 
 ## 描線參考圖與私人模型
 
-預設使用內建 Studio 人偶。依[修姿流程](.agents/skills/anime-pose-reference/SKILL.md)檢查四視圖與 `report.json`，再用相同的模型和相機輸出參考圖。
+預設使用內建 Studio 人偶。依[修姿流程](SKILL.md)檢查四視圖與 `report.json`，再用相同的模型和相機輸出參考圖。
 
 ```sh
 node dist/cli.js validate wave-casual
