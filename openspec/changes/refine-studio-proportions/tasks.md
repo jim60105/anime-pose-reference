@@ -12,5 +12,5 @@
 
 ## 3. 整合
 
-- [ ] 3.1 執行 `npm test` 與 `npx openspec validate refine-studio-proportions --strict`，結束狀態皆為 0。
-- [ ] 3.2 以內建人偶與一個本機角色模型預覽五個姿勢，依「人工檢視紀錄」填寫 `out/studio-model-review.md`。執行 `git status --short`，確認沒有角色模型或其產物。
+- [x] 3.1 執行 `npm test` 與 `npx openspec validate refine-studio-proportions --strict`，結束狀態皆為 0。
+- [x] 3.2 以內建人偶與一個本機角色模型預覽五個姿勢，依「人工檢視紀錄」填寫 `out/studio-model-review.md`。執行 `git status --short`，確認沒有角色模型或其產物。
