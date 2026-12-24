@@ -20,6 +20,9 @@ const camera = z.strictObject({
 });
 const names = z.enum(VRMHumanBoneName);
 const bones = z.partialRecord(names, vec.describe('局部 XYZ 旋轉 (°)'));
+/** Bone angle map, shared with the studio server to validate edit requests. */
+export const bonesSchema = bones;
+export const boneNames: readonly Bone[] = names.options;
 const target = z
   .strictObject({
     relativeTo: z.enum(['hips', 'chest']),
@@ -70,6 +73,17 @@ type Document = z.infer<typeof documentSchema>;
 export type Vec = z.infer<typeof vec>;
 export type Bone = z.infer<typeof names>;
 export const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
+/**
+ * Formats a pose document for writing back to disk: two-space indent with numeric arrays on one line,
+ * which keeps diffs of AI-written files small. Strings never contain raw newlines, so they are untouched.
+ */
+export const documentJson = (raw: unknown) =>
+  JSON.stringify(raw, null, 2).replace(
+    /\[\n\s+(-?[\d.eE+-]+(?:,\n\s+-?[\d.eE+-]+)*)\n\s+\]/g,
+    (_, items: string) => '[' + items.replace(/,\n\s+/g, ', ') + ']',
+  ) + '\n';
+/** Canonical path of the built-in pose library, whose files are never overwritten by the studio. */
+export const libraryDirectory = () => realpathSync(library);
 export function schema() {
   const s = z.toJSONSchema(documentSchema, { target: 'draft-2020-12', io: 'input' });
   return {

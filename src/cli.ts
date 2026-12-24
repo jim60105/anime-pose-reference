@@ -10,10 +10,10 @@ import {
   mirror,
   list,
   check,
-  expand,
   json,
   root,
 } from './pose.js';
+import { poseJob } from './job.js';
 import { newRun, recordRun } from './runs.js';
 import { run, serve } from './worker.js';
 import { checkHandDetails } from './backend.js';
@@ -85,15 +85,12 @@ for (const mode of ['preview', 'render'] as const) {
         throw Error('--skeleton-occlusion 需搭配 --svg-reference 或 --hand-detail');
       const limits = loadLimits(opt.limits);
       const source = readSource(locatePose(file));
-      const { pose, warnings } = check(source.pose, opt.clamp, limits);
       const model = resolve(opt.model);
-      const { output, info } = await run({
+      const job = poseJob(source.pose, {
         mode,
         model,
-        pose: { ...pose, bones: expand(pose) },
         limits,
         clamp: !!opt.clamp,
-        warnings,
         style: opt.style,
         normalX: opt.normalX,
         normalY: opt.normalY,
@@ -101,6 +98,8 @@ for (const mode of ['preview', 'render'] as const) {
         handDetail: opt.handDetail,
         skeletonOcclusion: opt.skeletonOcclusion,
       });
+      const { pose } = job;
+      const { output, info } = await run(job);
       if (!output) throw Error('缺少渲染結果');
       if (
         pose.ikTargets &&
