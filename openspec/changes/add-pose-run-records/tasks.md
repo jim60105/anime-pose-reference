@@ -10,7 +10,7 @@
 
 ## 3. CLI 接入
 
-- [ ] 3.1 依「CLI 接入」修改 `src/cli.ts` 與 `test/render.test.mjs` 的共用 `env`。在 `test/render.test.mjs` 新增測試：分別執行 `preview` 與 `render`，比對紀錄圖片與輸出檔位元組相同，從另一個工作目錄以相對路徑執行時 `poseFile` 正確，無效姿勢不新增紀錄，將 `ANIME_POSE_STUDIO_DIR` 指向普通檔案時指令成功且 stderr 含「執行紀錄寫入失敗」。執行 `npm run build && node --test test/render.test.mjs`，全部通過。
+- [x] 3.1 依「CLI 接入」修改 `src/cli.ts` 與 `test/render.test.mjs` 的共用 `env`。在 `test/render.test.mjs` 新增測試：分別執行 `preview` 與 `render`，比對紀錄圖片與輸出檔位元組相同，從另一個工作目錄以相對路徑執行時 `poseFile` 正確，無效姿勢不新增紀錄，將 `ANIME_POSE_STUDIO_DIR` 指向普通檔案時指令成功且 stderr 含「執行紀錄寫入失敗」。執行 `npm run build && node --test test/render.test.mjs`，全部通過。
 - [ ] 3.2 在 `README.md` 的「產物」說明紀錄位置、兩種指令各保留 20 筆與 `ANIME_POSE_STUDIO_DIR`，在 `AGENTS.md` 的架構段落加入 `src/runs.ts`。依文件執行一次 `node dist/cli.js preview wave-casual --out out/check`，確認 `out/.studio/runs/` 新增一筆且 `git status --short` 未列出它。
 
 ## 4. 整合

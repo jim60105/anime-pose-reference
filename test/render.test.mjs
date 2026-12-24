@@ -2,14 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
 import { chromium } from 'playwright';
 import { Vector3 } from 'three';
 import { serializeReference } from '../dist/reference.js';
+import { readSource, root } from '../dist/pose.js';
+import { listRuns, readRunImage } from '../dist/runs.js';
 
 test('preview rejects reference options without writing files', async () => {
   for (const flag of ['--svg-reference', '--hand-detail', '--skeleton-occlusion']) {
@@ -276,14 +278,68 @@ async function checkHands(page, folder, sides, full) {
 }
 const run = promisify(execFile);
 const dir = mkdtempSync(join(tmpdir(), 'studio-'));
-const env = { ...process.env, TMPDIR: dir };
+const file = (...p) => join(dir, ...p);
+const env = { ...process.env, TMPDIR: dir, ANIME_POSE_STUDIO_DIR: file('studio') };
 delete env.ANIME_POSE_MODEL;
 const cli = 'dist/cli.js';
-const file = (...p) => join(dir, ...p);
 const img = (folder, name) => PNG.sync.read(readFileSync(file(folder, name + '.png')));
 const meta = (folder, name) => JSON.parse(readFileSync(file(folder, name + '.json')));
 const call = async (...args) =>
   JSON.parse((await run(process.execPath, [cli, ...args], { env, timeout: 60000 })).stdout);
+test('preview and render record runs only after success', { timeout: 120000 }, async () => {
+  const studio = file('records');
+  const records = { ...env, ANIME_POSE_STUDIO_DIR: studio };
+  process.env.ANIME_POSE_STUDIO_DIR = studio;
+  const work = mkdtempSync(join(tmpdir(), 'record-work-'));
+  const pose = { schemaVersion: '1.0', id: 'record-check', extends: 'wave-casual' };
+  writeFileSync(join(work, 'pose.json'), JSON.stringify(pose));
+  const absolute = resolve(cli);
+  const exec = (args, extra = records) =>
+    run(process.execPath, [absolute, ...args], { env: extra, cwd: work, timeout: 60000 });
+  const fields = { source: 'cli', poseId: 'record-check', poseFile: realpathSync(join(work, 'pose.json')) };
+  JSON.parse((await exec(['preview', 'pose.json', '-o', 'sheet'])).stdout);
+  const [sheet] = listRuns();
+  assert.deepEqual(listRuns().length, 1);
+  assert.deepEqual(
+    { ...sheet, id: undefined, createdAt: undefined, version: undefined },
+    {
+      ...fields,
+      id: undefined,
+      createdAt: undefined,
+      version: undefined,
+      mode: 'preview',
+      model: join(root, 'models/studio.vrm'),
+      style: 'vrm',
+      clamp: false,
+      limitsFile: null,
+      image: 'debug_sheet',
+    },
+  );
+  assert.equal(sheet.version, readSource(sheet.poseFile).version);
+  assert.deepEqual(readRunImage(sheet.id), readFileSync(join(work, 'sheet', 'debug_sheet.png')));
+  writeFileSync(join(work, 'limits.json'), '{}');
+  JSON.parse((await exec(['render', 'pose.json', '-o', 'final', '--clamp', '--limits', 'limits.json'])).stdout);
+  const [color] = listRuns();
+  assert.deepEqual(listRuns().length, 2);
+  assert.deepEqual([color.mode, color.image, color.clamp], ['render', 'color', true]);
+  assert.equal(color.limitsFile, join(work, 'limits.json'));
+  assert.equal(color.poseFile, fields.poseFile);
+  assert.deepEqual(readRunImage(color.id), readFileSync(join(work, 'final', 'color.png')));
+  writeFileSync(join(work, 'bad.json'), JSON.stringify({ ...pose, oops: 1 }));
+  await assert.rejects(exec(['preview', 'bad.json', '-o', 'bad']), (e) => e.code > 0);
+  await assert.rejects(exec(['preview', 'pose.json', '-m', 'missing.vrm', '-o', 'nomodel']), (e) => e.code > 0);
+  assert.equal(listRuns().length, 2);
+  const blocked = join(work, 'blocked');
+  writeFileSync(blocked, '');
+  const { stdout, stderr } = await exec(['preview', 'pose.json', '-o', 'blocked-out'], {
+    ...env,
+    ANIME_POSE_STUDIO_DIR: blocked,
+  });
+  assert.deepEqual(JSON.parse(stdout).files, ['debug_sheet.png', 'report.json']);
+  assert.deepEqual(readdirSync(join(work, 'blocked-out')).sort(), ['debug_sheet.png', 'report.json']);
+  assert.match(stderr, /執行紀錄寫入失敗/);
+});
+
 test('render rejects invalid or missing normal X before creating output', async () => {
   for (const value of [['up'], []]) {
     const out = file('invalid-' + (value[0] ?? 'missing'));
