@@ -2,7 +2,7 @@
 import { Command, Option } from 'commander';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
-import { loadPose, mirror, list, check, expand, json, root } from './pose.js';
+import { loadPose, loadLimits, mirror, list, check, expand, json, root } from './pose.js';
 import { run, serve } from './worker.js';
 import { checkHandDetails } from './backend.js';
 
@@ -71,11 +71,14 @@ for (const mode of ['preview', 'render'] as const) {
     .action(async (file, opt) => {
       if (opt.skeletonOcclusion && !opt.svgReference && !opt.handDetail)
         throw Error('--skeleton-occlusion 需搭配 --svg-reference 或 --hand-detail');
-      const { pose, warnings } = check(loadPose(file), opt.clamp, opt.limits);
+      const limits = loadLimits(opt.limits);
+      const { pose, warnings } = check(loadPose(file), opt.clamp, limits);
       const { output, info } = await run({
         mode,
         model: resolve(opt.model),
         pose: { ...pose, bones: expand(pose) },
+        limits,
+        clamp: !!opt.clamp,
         warnings,
         style: opt.style,
         normalX: opt.normalX,
@@ -85,6 +88,12 @@ for (const mode of ['preview', 'render'] as const) {
         skeletonOcclusion: opt.skeletonOcclusion,
       });
       if (!output) throw Error('缺少渲染結果');
+      if (
+        pose.ikTargets &&
+        Object.keys(pose.ikTargets).length &&
+        (!output.metadata.ik || (mode === 'render' && !output.resolved))
+      )
+        throw Error('缺少 IK 結果，請重新啟動常駐行程');
       const svg = output.svgs?.skeleton;
       if (opt.svgReference && (!svg || !output.images['skeleton-overlay']))
         throw Error('缺少 --svg-reference 的骨架或合成圖');
@@ -105,12 +114,13 @@ for (const mode of ['preview', 'render'] as const) {
         }
       const metadata = mode === 'preview' ? 'report.json' : 'keypoints.json';
       save(metadata, json(output.metadata));
+      if (output.resolved) save('resolved.json', json(output.resolved));
       print({
         id: pose.id,
         dir: resolve(opt.out),
         files,
         skippedHands: output.skippedHands,
-        warnings,
+        warnings: output.metadata.warnings,
         info,
       });
     });

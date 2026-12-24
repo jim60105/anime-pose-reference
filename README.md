@@ -69,6 +69,36 @@ ANIME_POSE_MODEL=characters/avatar.vrm npm run gallery -- "" out/check-2
 - 相機以 position、target、focalLengthMm 和 resolution 定義。Three.js 使用 35 mm filmGauge，長邊為 35 mm。rollDeg 預設為零。寬高各限 32 至 4096 px。
 - validate、preview、render 支援 `--limits limits.json` 和 `--clamp`。例如 `{"leftLowerLeg":{"x":[0,120]}}` 取代該骨的限制。預設只警告。限制是角度啟發式檢查，無法保證手腳接觸或避免穿模。mirror 匯出展開繼承的姿勢，保留原相機。
 
+### 指定手腕或腳踝的位置
+
+把以下姿勢存成 `waist.json`。左腕目標在髖部左方 16 公分、上方 6 公分、前方 7 公分，手肘朝外後方彎曲。
+
+```json
+{
+  "schemaVersion": "1.0",
+  "id": "waist",
+  "extends": "standing-neutral",
+  "ikTargets": {
+    "leftWrist": { "relativeTo": "hips", "offset": [0.16, 0.06, 0.07], "poleDirection": [1, 0, -0.4] }
+  }
+}
+```
+
+`ikTargets` 可指定 `leftWrist`、`rightWrist`、`leftAnkle`、`rightAnkle`。`offset` 是相對於 `hips` 或 `chest` 的位移（公尺），`poleDirection` 是手肘或膝蓋的彎曲方向，不能是零向量。兩者都隨參照骨旋轉。省略 `ikTargets` 會繼承整組目標，指定時整組取代，`{}` 可清空。`mirror` 會交換左右並反轉兩個向量的 X 分量。
+
+`validate` 不載入模型，無法判斷目標是否可達。`preview` 和 `render` 先套用局部角度（FK），再依模型骨長求解兩節肢體（IK），保留手腳末端的局部旋轉。目標超出範圍時，關節會盡量靠近目標，不拉長骨段。`--clamp` 也會限制求解後的角度，截斷後不再求解。
+
+在 `report.json` 或 `keypoints.json` 的 `ik` 查看兩節骨長 `lengthsM` 和幾何可達性 `reachable`。貼地後的世界座標 `targetM` 和 `actualM` 分別代表原目標和實際關節中心，兩者距離為 `errorM`（公尺）。即使可達，角度限制或模型約束仍可能造成誤差。請用四視圖確認手掌與腰側的間隙，關節對準不保證表面接觸。
+
+```sh
+node dist/cli.js preview waist.json --out out/waist-check
+node dist/cli.js render waist.json --svg-reference --hand-detail --out out/waist
+node dist/cli.js validate out/waist/resolved.json
+node dist/cli.js render out/waist/resolved.json --svg-reference --out out/replay
+```
+
+只有指定目標的正式渲染會另存 `resolved.json`。這份純 FK 姿勢已展開手勢並保留相機、位移與貼地設定。重播時使用相同模型，不再加 `--clamp`。換模型時請用原本的目標重新求解。
+
 ## 產物
 
 | 指令 | 檔案 | 用途 |

@@ -13,6 +13,30 @@ const save = (name, params) => {
   );
   return path;
 };
+test('IK targets replace as a group and reflect in body space', () => {
+  const t = { relativeTo: 'hips', offset: [5, 0, 0], poleDirection: [1, 2, -3] };
+  const wrists = { leftWrist: t, rightWrist: t };
+  save('parent', { ikTargets: wrists, bones: { head: [1, 2, 3] } });
+  const child = (ikTargets) => loadPose(save('ik-child', { extends: 'parent.json', ikTargets }));
+  assert.deepEqual(child().ikTargets, wrists);
+  assert.deepEqual(child({}).ikTargets, {});
+  assert.deepEqual(child({ leftAnkle: t }).ikTargets, { leftAnkle: t });
+  const p = child({ leftWrist: t, rightAnkle: t });
+  assert.deepEqual(p.bones.head, [1, 2, 3]);
+  const flipped = { ...t, offset: [-5, 0, 0], poleDirection: [-1, 2, -3] };
+  assert.deepEqual(mirror(p).ikTargets, { rightWrist: flipped, leftAnkle: flipped });
+  assert.deepEqual(mirror(mirror(p)).ikTargets, p.ikTargets);
+  assert.deepEqual(mirror(p).camera, p.camera);
+  assert.throws(() => child({ head: t }), /ikTargets/);
+  for (const patch of [
+    { extra: 1 },
+    { relativeTo: 'head' },
+    { offset: [1, 2] },
+    { poleDirection: [0, 0, 0] },
+    { offset: undefined },
+  ])
+    assert.throws(() => child({ leftWrist: { ...t, ...patch } }), /ikTargets/);
+});
 test('library, generated schema and versions', () => {
   assert.equal(list().length, 5);
   for (const { id } of list()) assert.deepEqual(check(loadPose(id)).warnings, []);

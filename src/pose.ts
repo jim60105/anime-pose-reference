@@ -3,6 +3,7 @@ import { Euler, Quaternion, MathUtils } from 'three';
 import { VRMHumanBoneName } from '@pixiv/three-vrm';
 import { readFileSync, realpathSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { checkAngles } from './limits.js';
 
 export const root = resolve(import.meta.dirname, '..');
 const library = resolve(root, 'poses');
@@ -18,6 +19,13 @@ const camera = z.strictObject({
 });
 const names = z.enum(VRMHumanBoneName);
 const bones = z.partialRecord(names, vec.describe('局部 XYZ 旋轉 (°)'));
+const target = z
+  .strictObject({
+    relativeTo: z.enum(['hips', 'chest']),
+    offset: vec,
+    poleDirection: vec.refine((v) => v.some((n) => n !== 0)).meta({ not: { const: [0, 0, 0] } }),
+  })
+  .optional();
 export const documentSchema = z
   .strictObject({
     $schema: z.string().optional(),
@@ -30,6 +38,14 @@ export const documentSchema = z
     hipsOffset: vec.optional().describe('世界位移 (m)，auto 會重算高度'),
     handPreset: z.strictObject({ left: preset.optional(), right: preset.optional() }).optional(),
     bones: bones.optional(),
+    ikTargets: z
+      .strictObject({
+        leftWrist: target,
+        rightWrist: target,
+        leftAnkle: target,
+        rightAnkle: target,
+      })
+      .optional(),
     camera: camera.partial().optional(),
   })
   .refine((v) => !!v.extends || camera.safeParse(v.camera).success, {
@@ -103,10 +119,12 @@ export function loadPose(file: string): Pose {
     ...readPose(file, process.cwd(), new Set()),
   });
 }
+const swap = (key: string) => key.replace(/^(left|right)/, (s) => (s === 'left' ? 'right' : 'left'));
+const reflect = ([x, y, z]: Vec): Vec => [x === 0 ? 0 : -x, y, z];
 export function mirror(p: Pose): Pose {
   const bones: Pose['bones'] = {};
   for (const [key, angles] of Object.entries(p.bones)) {
-    const name = key.replace(/^(left|right)/, (s) => (s === 'left' ? 'right' : 'left')) as Bone;
+    const name = swap(key) as Bone;
     const q = new Quaternion().setFromEuler(
       new Euler(...(angles.map(MathUtils.degToRad) as Vec), 'XYZ'),
     );
@@ -119,6 +137,14 @@ export function mirror(p: Pose): Pose {
   }
   return {
     ...p,
+    ikTargets:
+      p.ikTargets &&
+      Object.fromEntries(
+        Object.entries(p.ikTargets).map(([key, t]) => [
+          swap(key),
+          { ...t, offset: reflect(t.offset), poleDirection: reflect(t.poleDirection) },
+        ]),
+      ),
     $schema: undefined,
     id: p.id.slice(0, 93) + '-mirror',
     description: '姿勢 ' + p.id + ' 的左右鏡像。',
@@ -158,7 +184,7 @@ const limitsSchema = z.partialRecord(
   names,
   z.strictObject({ x: range.optional(), y: range.optional(), z: range.optional() }),
 );
-type Limits = z.infer<typeof limitsSchema>;
+export type Limits = z.infer<typeof limitsSchema>;
 const defaults: Limits = {
   spine: { x: [-35, 60], y: [-30, 30], z: [-35, 35] },
   head: { x: [-60, 65], y: [-85, 85], z: [-50, 50] },
@@ -169,24 +195,18 @@ for (const s of ['left', 'right'] as const) {
   defaults[`${s}LowerArm`] = { y: s === 'left' ? [-150, 5] : [-5, 150], z: [-150, 150], x: [-95, 95] };
   defaults[`${s}Hand`] = { x: [-95, 95], y: [-80, 80], z: [-85, 85] };
 }
-export function check(p: Pose, clamp = false, limitsFile?: string) {
-  const pose = structuredClone(p);
-  const limits = {
+export function loadLimits(limitsFile?: string): Limits {
+  return {
     ...defaults,
     ...(limitsFile ? limitsSchema.parse(JSON.parse(readFileSync(limitsFile, 'utf8'))) : {}),
   };
-  const warnings = [];
-  for (const [bone, angles] of Object.entries(pose.bones)) {
-    for (const [i, axis] of (['x', 'y', 'z'] as const).entries()) {
-      const bounds = limits[bone as Bone]?.[axis];
-      if (!bounds) continue;
-      const value = angles[i],
-        safe = MathUtils.clamp(value, ...bounds);
-      if (value !== safe) {
-        warnings.push({ bone, axis, value, bounds, clamped: clamp });
-        if (clamp) angles[i] = safe;
-      }
-    }
-  }
+}
+export function check(p: Pose, clamp = false, source?: string | Limits) {
+  const pose = structuredClone(p);
+  const warnings = checkAngles(
+    pose.bones,
+    typeof source === 'object' ? source : loadLimits(source),
+    clamp,
+  );
   return { pose, warnings };
 }

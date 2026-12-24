@@ -343,6 +343,120 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
       }),
     );
   }
+  await t.test('IK grounding, replay, wrist and ankle limits', async () => {
+    const target = (offset,poleDirection)=>({relativeTo:'hips',offset,poleDirection});
+    const ikTargets = {
+      leftWrist: target([0.16, 0.06, 0.07], [1, 0, -0.4]),
+      rightWrist: target([-0.16, 0.06, 0.07], [-1, 0, -0.4]),
+      leftAnkle: target([0.091, -0.7, 0.12], [0, 0, 1]),
+    };
+    const preview = async (folder, options, ...flags) => {
+      pose('standing-neutral', options);
+      const result = await call('preview', path, '-o', file(folder), ...flags);
+      assert.deepEqual(result.files.sort(), ['debug_sheet.png', 'report.json']);
+      const data = meta(folder, 'report');
+      assert.deepEqual(result.warnings, data.warnings);
+      return data;
+    };
+    function checkTargets({ ik, joints }, angle) {
+      const v = (name) => new Vector3(...joints[name]);
+      const rotate = (xyz) => new Vector3(...xyz).applyAxisAngle(new Vector3(0, 1, 0), angle);
+      for (const [key, { offset, poleDirection }] of Object.entries(ikTargets)) {
+        const side = key.startsWith('left') ? 'left' : 'right';
+        const [limb, tip] = key.endsWith('Wrist') ? ['Arm', 'Hand'] : ['Leg', 'Foot'];
+        const root = v(side + 'Upper' + limb),
+          mid = v(side + 'Lower' + limb),
+          end = v(side + tip);
+        const goal = v('hips').add(rotate(offset));
+        assert.ok(ik[key].reachable && ik[key].errorM <= 0.0001);
+        assert.deepEqual(ik[key].actualM, joints[side + tip]);
+        assert.ok(end.distanceTo(goal) <= 0.0001);
+        const axis = goal.sub(root).normalize();
+        const bend = mid.sub(root).projectOnPlane(axis).normalize();
+        assert.ok(bend.dot(rotate(poleDirection).projectOnPlane(axis).normalize()) > 0.99999);
+      }
+    }
+    checkTargets(await preview('neutral-ik', { ikTargets }), 0);
+    const bones = {
+      hips: [0, 30, 0],
+      leftHand: [10, 5, 20],
+      leftFoot: [5, 0, 5],
+      rightLowerLeg: [12, 0, 0],
+    };
+    const options = { ikTargets, bones, hipsOffset: [0, 1, 0] };
+    const none = await preview('floating', { ...options, grounding: 'none' });
+    const grounded = await preview('grounded', options);
+    checkTargets(none, Math.PI / 6);
+    checkTargets(grounded, Math.PI / 6);
+    assert.ok(none.boundsM.min[1] > 0.9 && Math.abs(grounded.boundsM.min[1]) < 1e-4);
+    for (const key of Object.keys(ikTargets))
+      assert.ok(
+        Math.abs(none.ik[key].targetM[1] - grounded.ik[key].targetM[1] - none.boundsM.min[1]) < 1e-4,
+      );
+    const reversed = Object.fromEntries(Object.entries(ikTargets).reverse());
+    pose('standing-neutral', { ...options, ikTargets: reversed });
+    const flags = ['--svg-reference', '--hand-detail'];
+    const result = await call('render', path, '-o', file('ik'), ...flags, '--skeleton-occlusion');
+    assert.ok(result.files.includes('resolved.json'));
+    const data = meta('ik', 'keypoints');
+    assert.deepEqual(data.joints, grounded.joints);
+    assert.deepEqual(data.ik, grounded.ik);
+    const fk = meta('ik', 'resolved');
+    for (const name of ['extends', 'handPreset', 'ikTargets', '$schema']) assert.ok(!(name in fk));
+    for (const [name, value] of Object.entries(bones)) assert.deepEqual(fk.bones[name], value);
+    const input = file('ik', 'resolved.json');
+    await call('validate', input);
+    const replay = await call('render', input, '-o', file('fk'), ...flags);
+    assert.ok(!replay.files.includes('resolved.json'));
+    const saved = meta('fk', 'keypoints');
+    assert.ok(!('ik' in saved));
+    assert.deepEqual(saved.camera, data.camera);
+    for (const [name, xyz] of Object.entries(data.joints))
+      assert.ok(new Vector3(...xyz).distanceTo(new Vector3(...saved.joints[name])) <= 1e-4);
+    const geometry = expectedGeometry(data.people[0]);
+    const svg = await readReference(page, 'fk', 'skeleton');
+    checkGeometry(svg, geometry);
+    await checkHands(page, 'fk', ['left', 'right'], svg);
+    for (const side of ['left', 'right']) {
+      const original = expectedGeometry(data.people[0], side).expected;
+      const actual = expectedGeometry(saved.people[0], side).expected;
+      for (const [name, xy] of original) near(xy, actual.get(name));
+    }
+    const layered = await readReference(page, 'ik', 'skeleton');
+    for (const [id, x, y] of layered.dots) near([x, y], geometry.expected.get(id.slice(6)));
+    assert.ok(
+      img('ik', 'skeleton-overlay').data.equals(
+        PNG.sync.read(Buffer.from(layered.combined, 'base64')).data,
+      ),
+    );
+    for (const side of ['left', 'right']) {
+      sameImage('ik', 'fk', 'hand-' + side);
+      const hand = await readReference(page, 'ik', 'hand-' + side);
+      const ids = expectedGeometry(data.people[0], side).edges;
+      const segments = layered.segments.filter((s) => ids.includes(s.edge));
+      assert.deepEqual(new Set(segments.map((s) => s.edge)), new Set(ids));
+      assert.deepEqual(
+        hand.segments.map((s) => s.state),
+        segments.map((s) => s.state),
+      );
+      const [x, y, , , scale] = hand.crop;
+      for (const [i, { points }] of hand.segments.entries())
+        for (const k of [0, 2])
+          near([x + points[k] / scale, y + points[k + 1] / scale], segments[i].points.slice(k, k + 2));
+    }
+    const limits=file('limits.json');
+    writeFileSync(limits,JSON.stringify({leftLowerLeg:{x:[0,0]}}));
+    const constrained={leftAnkle:ikTargets.leftAnkle,rightAnkle:target([-0.091,-0.7,0.12],[0,0,1]),leftWrist:target([5,0,0],[1,0,0])};
+    for(const clamp of [false,true]){
+      const report=await preview('limit-'+clamp,{ikTargets:constrained},'--limits',limits,...(clamp?['--clamp']:[]));
+      const {leftAnkle,rightAnkle,leftWrist}=report.ik;
+      assert.ok(report.warnings.some(w=>w.bone==='leftLowerLeg' && w.axis==='x' && w.clamped===clamp && w.value>10));
+      assert.ok(leftAnkle.reachable && rightAnkle.reachable && rightAnkle.errorM<=1e-4);
+      assert.ok(clamp?leftAnkle.errorM>0.1:leftAnkle.errorM<=1e-4);
+      assert.ok(!leftWrist.reachable && leftWrist.errorM>4);
+    }
+    assert.ok(!('ik' in await preview('empty-ik',{ikTargets:{}})));
+  });
   pose('wave-casual');
   const first = await call('render', path, '--out', file('first'));
   assert.equal(first.info.pid, worker.pid);
