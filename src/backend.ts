@@ -14,6 +14,7 @@ export type Job = {
   warnings: unknown[];
   svgReference?: boolean;
   handDetail?: boolean;
+  skeletonOcclusion?: boolean;
 };
 export type Output = {
   images: Record<string, string>;
