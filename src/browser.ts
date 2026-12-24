@@ -9,11 +9,20 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import { assignParts, material, palette, type Pass } from './materials.js';
 import { canvas, project, png, type Joints } from './projection.js';
-import { serializeReference } from './reference.js';
+import { handRect, serializeReference } from './reference.js';
 import { sheet } from './sheet.js';
 import type { Bone, Vec } from './pose.js';
 
-window.renderPose = async ({ pose, mode, style, warnings, normalX, normalY, svgReference }) => {
+window.renderPose = async ({
+  pose,
+  mode,
+  style,
+  warnings,
+  normalX,
+  normalY,
+  svgReference,
+  handDetail,
+}) => {
   const loader = new GLTFLoader().register((p) => new VRMLoaderPlugin(p));
   const gltf = await loader.loadAsync('/avatar.vrm');
   const vrm: VRM = gltf.userData.vrm;
@@ -133,12 +142,13 @@ window.renderPose = async ({ pose, mode, style, warnings, normalX, normalY, svgR
     return { images, metadata: info };
   }
   r.setSize(w, h, false);
-  const overlay = svgReference ? canvas(w, h) : undefined;
+  const reference = svgReference || handDetail;
+  const color = reference ? canvas(w, h) : undefined;
   for (const pass of ['color', 'silhouette', 'depth', 'normal', 'part_id'] as const) {
     setPass(pass === 'color' && style === 'mannequin' ? 'mannequin' : pass);
     r.setClearColor(pass === 'color' ? 0xf3f5f6 : 0);
     r.render(scene, cam);
-    if (pass === 'color') overlay?.drawImage(r.domElement, 0, 0);
+    if (pass === 'color') color?.drawImage(r.domElement, 0, 0);
     images[pass] = png(r.domElement);
   }
   const skeleton = project(
@@ -147,24 +157,44 @@ window.renderPose = async ({ pose, mode, style, warnings, normalX, normalY, svgR
     cam,
     w,
     h,
-    svgReference,
+    reference,
   );
   images.openpose = skeleton.image;
-  let svgs: Output['svgs'];
-  if (overlay && skeleton.geometry) {
+  const svgs: Output['svgs'] = reference ? {} : undefined;
+  const skippedHands: Output['skippedHands'] = handDetail ? {} : undefined;
+  if (skippedHands && color && skeleton.geometry && svgs) {
+    const detail = canvas(0, 0);
+    for (const side of ['left', 'right'] as const) {
+      const crop = handRect(skeleton.geometry, side, w, h);
+      if (typeof crop === 'string') {
+        skippedHands[side] = crop;
+        continue;
+      }
+      const { x, y, width, height, scale } = crop;
+      const dest = detail.canvas;
+      dest.width = width * scale;
+      dest.height = height * scale;
+      detail.imageSmoothingEnabled = false;
+      detail.drawImage(color.canvas, x, y, width, height, 0, 0, dest.width, dest.height);
+      const name = `hand-${side}` as const;
+      images[name] = png(dest);
+      svgs[name] = serializeReference(skeleton.geometry, dest.width, dest.height, crop);
+    }
+  }
+  if (svgReference && color && skeleton.geometry && svgs) {
     const svg = serializeReference(skeleton.geometry, w, h);
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {
       const image = new Image();
       image.src = url;
       await image.decode();
-      overlay.drawImage(image, 0, 0);
-      images['skeleton-overlay'] = png(overlay.canvas);
-      svgs = { skeleton: svg };
+      color.drawImage(image, 0, 0);
+      images['skeleton-overlay'] = png(color.canvas);
+      svgs.skeleton = svg;
     } finally {
       URL.revokeObjectURL(url);
     }
   }
   if (r.getContext().isContextLost()) throw Error('WebGL context lost');
-  return { images, svgs, metadata: { ...info, ...skeleton.data, normalY, palette } };
+  return { images, svgs, skippedHands, metadata: { ...info, ...skeleton.data, normalY, palette } };
 };

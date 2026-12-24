@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { loadPose, mirror, list, check, expand, json, root } from './pose.js';
 import { run, serve } from './worker.js';
+import { checkHandDetails } from './backend.js';
 
 const cli = new Command().name('anime-pose').description('VRM 無頭姿勢參考工具 · A').version('0.1.0');
 const print = (v: unknown) => process.stdout.write(json(v));
@@ -51,7 +52,10 @@ input('validate')
   });
 for (const mode of ['preview', 'render'] as const) {
   const command = input(mode);
-  if (mode === 'render') command.option('--svg-reference', '輸出可編輯的骨架 SVG 與彩圖疊圖');
+  if (mode === 'render')
+    command
+      .option('--svg-reference', '輸出可編輯的骨架 SVG 與彩圖疊圖')
+      .option('--hand-detail', '輸出放大四倍的左右手彩圖與骨架 SVG');
   command
     .description(mode === 'preview' ? '產生四視圖與報告' : '輸出六通道與關節座標')
     .option(
@@ -74,11 +78,13 @@ for (const mode of ['preview', 'render'] as const) {
         normalX: opt.normalX,
         normalY: opt.normalY,
         svgReference: opt.svgReference,
+        handDetail: opt.handDetail,
       });
       if (!output) throw Error('缺少渲染結果');
       const svg = output.svgs?.skeleton;
       if (opt.svgReference && (!svg || !output.images['skeleton-overlay']))
         throw Error('缺少 --svg-reference 的骨架或合成圖');
+      if (opt.handDetail) checkHandDetails(output);
       mkdirSync(opt.out, { recursive: true });
       const files: string[] = [];
       function save(name: string, data: string | Buffer) {
@@ -88,12 +94,18 @@ for (const mode of ['preview', 'render'] as const) {
       for (const [name, data] of Object.entries(output.images))
         save(name + '.png', Buffer.from(data, 'base64'));
       if (opt.svgReference && svg) save('skeleton.svg', svg);
+      if (opt.handDetail)
+        for (const name of ['hand-left', 'hand-right'] as const) {
+          const hand = output.svgs?.[name];
+          if (hand) save(name + '.svg', hand);
+        }
       const metadata = mode === 'preview' ? 'report.json' : 'keypoints.json';
       save(metadata, json(output.metadata));
       print({
         id: pose.id,
         dir: resolve(opt.out),
         files,
+        skippedHands: output.skippedHands,
         warnings,
         info,
       });

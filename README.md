@@ -98,6 +98,28 @@ node dist/cli.js render wave-casual --svg-reference -o out/svg-pose-reference
 
 重跑會覆寫同名檔案，保留這次未選用的舊檔。請以成功回應的 `files` 確認本次產物。若缺少指定結果，或 SVG 序列化、解碼、寫檔失敗，指令會以非零狀態結束，可能留下部分檔案。
 
+### 放大手部並將描線放回原圖
+
+```sh
+node dist/cli.js render wave-casual --hand-detail --svg-reference -o out/hand-detail-reference
+```
+
+`render --hand-detail` 依角色左右側輸出 `hand-left.png`、`hand-left.svg` 和 `hand-right.png`、`hand-right.svg`。若只需要手部特寫，省略 `--svg-reference` 即可。原有六張圖與 `keypoints.json` 保持不變。`preview` 不接受 `--hand-detail`。
+
+將同側的透明 SVG 對齊手部 PNG 的左上角，維持兩者原尺寸。程式先從 `color.png` 裁出不含骨架的手部彩圖，再以最近鄰放大四倍。SVG 只畫該側手腕和手指，沿用全圖的關節名稱、骨段名稱與估算標記。放大不會增加細節。裁切範圍可能包含其他肢體，骨架也可能標出遭遮擋的手指。
+
+SVG 根節點的 `data-x`、`data-y` 是原圖裁切起點 `(x0, y0)`，`data-width`、`data-height` 是原圖裁切寬高，單位均為像素。`data-scale` 為 `4`。每一軸以手腕和該側各個有效手指關節（含估算指尖）求出最小值與最大值。裁切範圍為 `[floor(min) - 8, floor(max) + 9)`，包含起點、不含終點，超出原圖的部分會裁掉。邊距從關節中心起算。原圖解析度較高時，腕點半徑可能超過 8 像素，圓點邊緣會有一部分落在裁切範圍外。
+
+在手部圖層描線後，將圖層縮至 25%，再把左上角放到原圖的 `(x0, y0)`。若逐點換算，以左上角為原點，X 向右、Y 向下，局部座標 `(u, v)` 在原圖的位置為 `(x0 + u / 4, y0 + v / 4)`。例如起點為 `(105, 171)` 時，局部的 `(180, 320)` 對應原圖的 `(150, 251)`。
+
+使用 `--hand-detail` 時，成功回應的 `skippedHands` 會列出略過的 `left` 或 `right` 及原因。雙手皆輸出時，此欄位為 `{}`。每側依序檢查下列條件：
+
+- `missing-wrist`：手腕缺失、深度無效或在畫面外。
+- `insufficient-fingers`：缺少有效且投影位置與手腕不同的實測指根。拇指取 `Metacarpal`，其餘四指取 `Proximal`。
+- `too-large`：裁切後的原圖寬或高超過 1024 像素。
+
+略過某側時，指令仍會輸出其他可用圖檔，保留該側舊檔。請依 `files` 取用本次產物。若缺少應輸出的配對檔案，或編碼、寫檔失敗，指令會以非零狀態結束。
+
 ## 姿勢庫
 
 | 站姿 | 坐姿 | 回頭 | 揮手 | 叉腰 |
