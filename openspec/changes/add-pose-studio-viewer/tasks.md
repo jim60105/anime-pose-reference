@@ -2,8 +2,8 @@
 
 ## 1. 共用擺姿模組
 
-- [ ] 1.1 修改程式前，先執行 `npm run build`，再以 `wave-casual`、`seated` 和含左腕 IK 目標的暫存姿勢各跑兩次 `render --svg-reference --hand-detail --skeleton-occlusion`，輸出到 `out/stage-before-1`、`out/stage-before-2`。以 `diff -r` 確認兩次結果相同，作為可重現的基準。
-- [ ] 1.2 依 `design.md` 新增 `src/stage.ts`，並讓 `src/browser.ts` 改用 `loadAvatar` 與 `poseAvatar`。重新建置後以相同參數輸出到 `out/stage-after`，`diff -r out/stage-before-1 out/stage-after` 無差異。執行 `node --test test/render.test.mjs test/ik.test.mjs`，全部通過。
+- [x] 1.1 修改程式前，先執行 `npm run build`，再以 `wave-casual`、`seated` 和含左腕 IK 目標的暫存姿勢各跑兩次 `render --svg-reference --hand-detail --skeleton-occlusion`，輸出到 `out/stage-before-1`、`out/stage-before-2`。以 `diff -r` 確認兩次結果相同，作為可重現的基準。
+- [x] 1.2 依 `design.md` 新增 `src/stage.ts`，並讓 `src/browser.ts` 改用 `loadAvatar` 與 `poseAvatar`。重新建置後以相同參數輸出到 `out/stage-after`，`diff -r out/stage-before-1 out/stage-after` 無差異。執行 `node --test test/render.test.mjs test/ik.test.mjs`，全部通過。
 
 ## 2. 伺服器資料
 
