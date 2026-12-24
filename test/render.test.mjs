@@ -7,6 +7,146 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { PNG } from 'pngjs';
+import { chromium } from 'playwright';
+import { Vector3 } from 'three';
+
+test('preview rejects SVG without writing files', async () => {
+  const out = file('invalid-preview');
+  await assert.rejects(
+    run(process.execPath, [cli, 'preview', 'wave-casual', '--svg-reference', '-o', out], { env }),
+    (e) => e.code > 0 && e.stderr.includes('--svg-reference'),
+  );
+  assert.ok(!existsSync(out));
+});
+
+function wristPixel({ position, target, focalLengthMm, rollDeg }, wrist) {
+  const eye = new Vector3(...position);
+  const forward = new Vector3(...target).sub(eye).normalize();
+  const right = forward
+    .clone()
+    .cross(new Vector3(0, 1, 0))
+    .normalize();
+  const up = right.clone().cross(forward);
+  const delta = new Vector3(...wrist).sub(eye);
+  const scale = (640 * focalLengthMm) / (35 * delta.dot(forward));
+  const x = delta.dot(right),
+    y = delta.dot(up);
+  const angle = (rollDeg * Math.PI) / 180,
+    c = Math.cos(angle),
+    s = Math.sin(angle);
+  return [320 + scale * (c * x + s * y), 192 - scale * (c * y - s * x)];
+}
+
+async function checkReference(page, folder) {
+  const data = meta(folder, 'keypoints');
+  const person = data.people[0];
+  const expected = new Map(),
+    edges = [];
+  function points(names, values) {
+    names.forEach((name, i) => {
+      if (values[i * 3 + 2]) expected.set(name, values.slice(i * 3, i * 3 + 2));
+    });
+  }
+  function chain(...names) {
+    for (let i = 1; i < names.length; i++)
+      if (expected.has(names[i - 1]) && expected.has(names[i]))
+        edges.push(`edge-${names[i - 1]}-${names[i]}`);
+  }
+  points(
+    'nose neck rightUpperArm rightLowerArm rightHand leftUpperArm leftLowerArm leftHand rightUpperLeg rightLowerLeg rightFoot leftUpperLeg leftLowerLeg leftFoot rightEye leftEye rightEar leftEar'.split(
+      ' ',
+    ),
+    person.pose_keypoints_2d,
+  );
+  chain('neck', 'nose');
+  for (const side of ['left', 'right']) {
+    const wrist = side + 'Hand';
+    chain('neck', side + 'UpperArm', side + 'LowerArm', wrist);
+    chain('neck', side + 'UpperLeg', side + 'LowerLeg', side + 'Foot');
+    chain('nose', side + 'Eye', side + 'Ear');
+    const names = [wrist];
+    for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Little']) {
+      const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal'] : ['Proximal', 'Intermediate'];
+      names.push(...[...parts, 'Distal', 'Tip'].map((part) => side + finger + part));
+    }
+    points(names, person[`hand_${side}_keypoints_2d`]);
+    for (let i = 1; i < names.length; i += 4) chain(wrist, ...names.slice(i, i + 4));
+  }
+  const result = await page.evaluate(
+    async ({ svg, color }) => {
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      const attr = (el, ...names) => names.map((n) => parseFloat(el.getAttribute(n)));
+      const dots = [...doc.querySelectorAll('#joints circle')].map((el) => [
+        el.id,
+        ...attr(el, 'cx', 'cy'),
+      ]);
+      const lines = [...doc.querySelectorAll('#edges g line')].map((el) => [
+        el.parentNode.id,
+        ...attr(el, 'x1', 'y1', 'x2', 'y2'),
+      ]);
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 384;
+      const ctx = canvas.getContext('2d');
+      async function draw(src) {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        ctx.drawImage(image, 0, 0);
+        return canvas.toDataURL().split(',')[1];
+      }
+      const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      const mask = await draw(src);
+      await draw('data:image/png;base64,' + color);
+      const combined = await draw(src);
+      return {
+        dots,
+        lines,
+        mask,
+        combined,
+        size: attr(doc.documentElement, 'width', 'height'),
+        view: doc.documentElement.getAttribute('viewBox'),
+      };
+    },
+    {
+      svg: readFileSync(file(folder, 'skeleton.svg'), 'utf8'),
+      color: readFileSync(file(folder, 'color.png'), 'base64'),
+    },
+  );
+  assert.deepEqual(result.size, [640, 384]);
+  assert.equal(result.view, '0 0 640 384');
+  assert.deepEqual(
+    result.dots.map(([id]) => id).sort(),
+    [...expected.keys()].map((n) => 'joint-' + n).sort(),
+  );
+  assert.deepEqual(result.lines.map(([id]) => id).sort(), edges.sort());
+  const near = ([x, y], [u, v]) => assert.ok(Math.hypot(x - u, y - v) <= 0.01, `${x},${y} vs ${u},${v}`);
+  for (const [id, x, y] of result.dots) near([x, y], expected.get(id.slice(6)));
+  for (const [id, x, y, u, v] of result.lines) {
+    const [, a, b] = id.split('-');
+    near([x, y], expected.get(a));
+    near([u, v], expected.get(b));
+  }
+  const overlay = img(folder, 'skeleton-overlay');
+  assert.deepEqual([overlay.width, overlay.height], [640, 384]);
+  const decode = (s) => PNG.sync.read(Buffer.from(s, 'base64')).data;
+  assert.ok(overlay.data.equals(decode(result.combined)));
+  const mask = decode(result.mask),
+    color = img(folder, 'color').data;
+  assert.equal(mask[3], 0);
+  // A subpixel fringe can round to zero alpha on transparent black.
+  // Outside that one-pixel fringe the original color must be bit-identical.
+  for (let i = 0; i < mask.length; i += 4) {
+    if (overlay.data.readUInt32BE(i) === color.readUInt32BE(i)) continue;
+    assert.ok([-640, 0, 640].some((row) => [-1, 0, 1].some((dx) => mask[i + 3 + 4 * (row + dx)])));
+  }
+  for (const side of ['leftHand', 'rightHand']) {
+    const [, x, y] = result.dots.find(([id]) => id === 'joint-' + side);
+    near([x, y], wristPixel(data.camera, data.joints[side]));
+    const i = (Math.floor(y) * 640 + Math.floor(x)) * 4;
+    assert.ok(mask[i] > mask[i + 2] && mask[i + 3] === 255);
+  }
+}
 const run = promisify(execFile);
 const dir = mkdtempSync(join(tmpdir(), 'studio-'));
 const env = { ...process.env, TMPDIR: dir };
@@ -21,7 +161,9 @@ test('render rejects invalid or missing normal X before creating output', async 
   for (const value of [['up'], []]) {
     const out = file('invalid-' + (value[0] ?? 'missing'));
     await assert.rejects(
-      run(process.execPath, [cli, 'render', 'wave-casual', '--out', out, '--normal-x', ...value], { env }),
+      run(process.execPath, [cli, 'render', 'wave-casual', '--out', out, '--normal-x', ...value], {
+        env,
+      }),
       (error) => Number.isInteger(error.code) && error.code !== 0 && /--normal-x/.test(error.stderr),
     );
     assert.ok(!existsSync(out));
@@ -57,6 +199,9 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   const info = await call('doctor');
   assert.equal(info.pid, worker.pid);
   assert.ok(info.renderer);
+  const browser = await chromium.launch({ executablePath: info.executablePath });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
   const path = file('pose.json');
   function pose(id, more = {}) {
     writeFileSync(
@@ -98,7 +243,10 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
     dark = 255,
     skeleton = 0;
   const palette = new Set(Object.values(a.palette));
-  let rising = 0, falling = 0, risingRed = 0, fallingRed = 0;
+  let rising = 0,
+    falling = 0,
+    risingRed = 0,
+    fallingRed = 0;
   for (let i = 0; i < mask.length; i += 4) {
     const v = mask[i];
     assert.ok(v === 0 || v === 255);
@@ -146,7 +294,10 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   const left = await renderNormal('left', '--normal-x', 'left');
   const down = await renderNormal('down', '--normal-y', 'down');
   assert.deepEqual(await renderNormal('explicit', '--normal-x', 'right', '--normal-y', 'up'), normal);
-  for (const [rightDir, leftDir] of [['first', 'left'], ['down', 'both']]) {
+  for (const [rightDir, leftDir] of [
+    ['first', 'left'],
+    ['down', 'both'],
+  ]) {
     for (const name of ['color', 'silhouette', 'depth', 'part_id', 'openpose'])
       sameImage(rightDir, leftDir, name);
     assert.deepEqual(meta(rightDir, 'keypoints'), meta(leftDir, 'keypoints'));
@@ -166,6 +317,24 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
     assert.ok(Math.abs(both[i + 1] + normal[i + 1] - 255) <= 1);
     assert.equal(both.readUInt16BE(i + 2), normal.readUInt16BE(i + 2));
   }
+  pose('wave-casual', { camera: { resolution: [640, 384], rollDeg: 23, focalLengthMm: 40 } });
+  writeFileSync(file('mirror.json'), JSON.stringify(await call('mirror', path)));
+  for (const [folder, input] of [
+    ['rolled', path],
+    ['mirror', file('mirror.json')],
+  ]) {
+    const rendered = await call('render', input, '--svg-reference', '-o', file(folder));
+    assert.deepEqual(rendered.files.sort(), readdirSync(file(folder)).sort());
+    await checkReference(page, folder);
+  }
+  const plain = await call('render', path, '-o', file('plain'));
+  for (const name of ['color', 'openpose', 'silhouette', 'part_id', 'depth', 'normal'])
+    sameImage('plain', 'rolled', name);
+  assert.deepEqual(meta('plain', 'keypoints'), meta('rolled', 'keypoints'));
+  const reuse = await call('render', path, '-o', file('rolled'));
+  assert.deepEqual(reuse.files.sort(), plain.files.sort());
+  assert.ok(!reuse.files.includes('skeleton.svg') && !reuse.files.includes('skeleton-overlay.png'));
+  assert.ok(existsSync(file('rolled', 'skeleton.svg')));
   pose('seated', { bones: { leftLowerLeg: [150, 0, 0] }, camera: { focalLengthMm: 200 } });
   const result = await call('preview', path, '--clamp', '--out', file('sheet'));
   assert.equal(result.info.pid, worker.pid);
@@ -176,7 +345,15 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   assert.ok(report.warnings[0].clamped);
   assert.ok(report.joints.rightHand[1] < a.joints.rightHand[1]);
   assert.equal(img('sheet', 'debug_sheet').width, 1120);
-  const preview = await call('preview', path, '--clamp', '--normal-x', 'left', '--out', file('sheet-left'));
+  const preview = await call(
+    'preview',
+    path,
+    '--clamp',
+    '--normal-x',
+    'left',
+    '--out',
+    file('sheet-left'),
+  );
   assert.equal(preview.info.pid, worker.pid);
   sameImage('sheet', 'sheet-left', 'debug_sheet');
   assert.deepEqual(meta('sheet-left', 'report'), report);
