@@ -17,5 +17,5 @@
 
 ## 4. 整合
 
-- [ ] 4.1 執行 `npm test` 與 `npx openspec validate add-pose-studio-viewer --strict`，結束狀態皆為 0。
-- [ ] 4.2 以內建人偶與一個本機 VRM 手動檢視，依「人工檢視紀錄」填寫 `out/studio-review.md`，不提交本機產物。
+- [x] 4.1 執行 `npm test` 與 `npx openspec validate add-pose-studio-viewer --strict`，結束狀態皆為 0。
+- [x] 4.2 以內建人偶與一個本機 VRM 手動檢視，依「人工檢視紀錄」填寫 `out/studio-review.md`，不提交本機產物。
