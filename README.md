@@ -94,7 +94,7 @@ node dist/cli.js render wave-casual --svg-reference -o out/svg-pose-reference
 
 將 SVG 以原尺寸疊在 `color.png` 上，對齊左上角。兩者的寬高相同，座標以像素為單位，X 向右、Y 向下。在 `edges` 群組選取骨段（例如 `edge-leftLowerArm-leftHand`），或在上方的 `joints` 群組選取關節（例如 `joint-leftHand`）。左右以角色為準，手臂和手指共用同一個腕點。
 
-估算點帶有 `data-estimated="true"`。缺失、深度無效或超出畫面的點與相連骨段會略過，不跨點補線。邊界上的點會保留，超出畫布的筆畫則會裁切。骨架標示關節中心，不判斷遮擋，也不一定貼合衣物輪廓。
+估算點帶有 `data-estimated="true"`。缺失、深度無效或超出畫面的點與相連骨段會略過，不跨點補線。邊界上的點會保留，超出畫布的筆畫則會裁切。骨架標示關節中心，預設不判斷遮擋，也不一定貼合衣物輪廓。
 
 重跑會覆寫同名檔案，保留這次未選用的舊檔。請以成功回應的 `files` 確認本次產物。若缺少指定結果，或 SVG 序列化、解碼、寫檔失敗，指令會以非零狀態結束，可能留下部分檔案。
 
@@ -119,6 +119,26 @@ SVG 根節點的 `data-x`、`data-y` 是原圖裁切起點 `(x0, y0)`，`data-wi
 - `too-large`：裁切後的原圖寬或高超過 1024 像素。
 
 略過某側時，指令仍會輸出其他可用圖檔，保留該側舊檔。請依 `files` 取用本次產物。若缺少應輸出的配對檔案，或編碼、寫檔失敗，指令會以非零狀態結束。
+
+### 依遮擋狀態描線
+
+```sh
+node dist/cli.js render wave-casual --svg-reference --hand-detail --skeleton-occlusion -o out/skeleton-occlusion
+```
+
+`render --skeleton-occlusion` 須搭配 `--svg-reference`、`--hand-detail` 或兩者。若未指定任何參考圖，或在 `preview` 使用這個選項，指令會以非零狀態結束，不寫入檔案。啟用後只改變所選 SVG 的筆畫及對應的 `skeleton-overlay.png`，不另增檔案。六張原圖、`keypoints.json` 與手部彩圖保持不變。手圖仍依前述條件逐側略過，請以 `skippedHands` 和 `files` 核對結果。
+
+沿著骨段查看 SVG 的 `data-visibility`。程式以同一相機的 `depth` 和 `part_id` 判讀每段中心線，最後畫上關節。描線時可先畫實線，再回頭核對半透明區段。
+
+| 狀態 | 筆畫 | 判讀方式 |
+| --- | --- | --- |
+| `visible` | 實線 | 取樣點及上下左右四點均屬自身部位，表面深度符合骨段位置。皮膚比骨頭靠近相機也屬此類。 |
+| `occluded` | 虛線 | 五點均屬同一個其他部位，且表面明顯靠近相機。交叉處的可見線會蓋住虛線。 |
+| `unknown` | 半透明實線 | 無法判定前後，例如估算端點、接縫、背景、深度不足或同一隻手的指骨重疊。 |
+
+在 `edges` 中用 `[data-edge="edge-leftLowerArm-leftHand"]` 選取左前臂全部分段，可一起隱藏或改色。每個 `use` 都指向同檔 `defs` 中的線段。全圖與手部共用原圖分段，局部端點沿用 `(x0 + u / 4, y0 + v / 4)` 換算。全圖虛線每畫 4 像素留空 2 像素，手圖按比例放大四倍。
+
+`visible` 只表示取樣結果支持可見。部位分區無法辨別同部位內的前後關係，衣物權重與深度量化也可能造成誤判。靠近關節的異部位取樣、連續不足三格的遮擋都保留為 `unknown`。使用 `--style vrm` 時，透明或特殊材質可能讓整片網格的投影範圍無法判讀。若網格跨過相機近裁切面，或無法界定外框擴張範圍，全圖都可能是 `unknown`。可改用 `--style mannequin` 讓彩圖與資料通道採用相同的遮罩規則。WebGL 渲染失敗仍會報錯。
 
 ## 姿勢庫
 
