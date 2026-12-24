@@ -14,7 +14,11 @@
 
 自身部位依骨段起點判定：上臂、前臂、大腿、小腿各用對應 palette 鍵；指鏈用同側 Hand；頸到肩及髖用 torso；臉與頸到鼻用 head。估算端點相連段一律 unknown。五點均屬自身且表面不比骨段遠超過 e，判 visible，即使皮膚較近也不畫虛線。若屬其他部位，距任一端不足 3 像素時判 unknown，避免關節接縫；其餘須五點皆比骨段近超過 e 才判 occluded，否則 unknown。連續不足三格的遮擋改為 unknown，再合併相鄰同狀態區間，按原比例輸出共用端點。
 
-`src/reference.ts` 在裁切前只判讀一次。為保留唯一骨段群組 ID 並跨段排序，將原線段放在各 edge 群組內的 defs 定義區，分段 ID 附加序號，以本檔 use 依 occluded、unknown、visible 順序繪製，最後畫原關節。各段標 data-visibility，遮擋採 4 2 虛線，未知採 0.5 不透明度實線。手圖沿用分段、縮放虛線長度；合成圖仍解碼全圖 SVG。關閉時維持原輸出。
+以下兩項排除條件優先於上述判讀。先比較不共端點且自身部位相同的骨段。取樣中心距另一段不超過兩段半線寬之和加 1 像素時，若證據為該共用部位，雙方重疊區均為 unknown，包含同手指骨交叉及平行重合。不同部位仍依深度判讀。
+
+`src/materials.ts` 的 vrm 彩圖沿用來源材質，資料通道卻排除外框並重設透明門檻。於 `src/browser.ts` 既有變形頂點迴圈，僅在 vrm 樣式且啟用判讀時，對含可見透明、opacity 小於 1、alphaTest、alphaMap、外框或自訂未知著色器的網格累積投影包圍矩形。取樣鄰域碰到矩形即 unknown，跨近裁面或無法界定外框擴張時整幅降級。內建標準不透明材質與使用相同遮罩規則的 mannequin 可正常判讀。這種保守作法可能讓混用材質的大網格整片失去判讀。
+
+`src/reference.ts` 在裁切前只判讀一次。以 defs 內的 `edge-起點-終點` 群組保存原始分段，分段 ID 附加序號，以本檔 use 依 occluded、unknown、visible 順序繪製，最後畫原關節。每個可見實例帶 `data-edge`（完整骨段 ID）及 data-visibility，支援以 `[data-edge="edge-leftLowerArm-leftHand"]` 同時隱藏或編輯所有實例，不依賴 defs 父層樣式。分段定義只存幾何，筆畫設在實例上。遮擋採 4 2 虛線，未知採 0.5 不透明度實線。手圖沿用分段、縮放虛線長度；合成圖仍解碼全圖 SVG。關閉時維持原輸出。
 
 ## Risks / Trade-offs
 
