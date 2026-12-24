@@ -177,7 +177,7 @@ cli
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void studio.close());
     if (!['127.0.0.1', 'localhost', '::1'].includes(host))
       console.error(
-        `警告：--host ${host} 讓其他電腦也能連線，但連線未加密，同網段可能竊聽權杖。` +
+        `警告：--host ${host} 讓其他電腦也能連線，但連線未加密，同網段可能竊聽權杖，取得權杖的人還能改寫姿勢檔。` +
           `請只在可信網路使用，或不加 --host 重新啟動，再改走 SSH 通道：` +
           `ssh -L ${studio.port}:127.0.0.1:${studio.port} 主機`,
       );
