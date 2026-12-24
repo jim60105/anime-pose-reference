@@ -13,12 +13,21 @@ node --version
 npm ci
 npx playwright install chromium
 npm test
-node dist/cli.js doctor
+env -u ANIME_POSE_CHROMIUM -u VK_DRIVER_FILES -u VK_ICD_FILENAMES TMPDIR="$(mktemp -d)" node dist/cli.js doctor
 ```
 
 - [ ] Node 為 v24 或更新版本。已有系統 Chromium 可略過下載。若缺系統函式庫，可依 Playwright 文件安裝 Chromium 依賴。
-- [ ] 查看 doctor 的 renderer、icds、devices 和 errors。具備實體 GPU 時，核對實際 renderer 和顯示卡名稱。雲端沒有 /dev/dri 或 Vulkan ICD，EGL 也無法建立 WebGL2，僅驗證了 SwiftShader。
-- [ ] 若純 CPU 環境要試 Mesa，Debian 或 Ubuntu 可安裝 `mesa-vulkan-drivers`。確認 `ls /usr/share/vulkan/icd.d/` 內有 lvp 開頭的 JSON。程式會在實體 Vulkan 後嘗試 Lavapipe，再試 EGL，最後才是 SwiftShader。可在啟動前將 VK_DRIVER_FILES 與 VK_ICD_FILENAMES 設為同一個實際 ICD 路徑。切換環境後重啟 worker，並再次執行 doctor。
+- [ ] 每次執行 `doctor` 都用新的 `TMPDIR`，避免連到沿用舊設定的常駐行程。查看 `devices` 和 `icds`，確認裝置與驅動程式設定檔。Fedora 若只安裝系統 Chromium，`executablePath` 應為 `/usr/bin/chromium-browser`。實體 GPU 可用時，確認 `backend` 為 `vulkan`、`renderer` 與顯示卡型號相符，且 `errors` 為空陣列。
+- [ ] `backend` 表示哪一次嘗試成功，`renderer` 才是實際使用的渲染器。若指定相容的 Mesa 設定檔，首輪 `vulkan` 也可能顯示 `llvmpipe`。純 CPU 主機可在 Debian 或 Ubuntu 安裝 `mesa-vulkan-drivers`。首輪 Vulkan 失敗或略過後，程式會將所有 Lavapipe 設定檔交給 Vulkan 載入器選用。若仍無法建立 WebGL2，再依序嘗試 EGL 和 SwiftShader。
+
+在同時安裝 `lvp_icd.i686.json` 和 `lvp_icd.x86_64.json` 的 x86_64 主機上，讓首輪 Vulkan 只看到 32 位元驅動程式：
+
+```bash
+icd=/usr/share/vulkan/icd.d/lvp_icd.i686.json
+env -u ANIME_POSE_CHROMIUM TMPDIR="$(mktemp -d)" VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd" node dist/cli.js doctor
+```
+
+- [ ] 確認 `backend` 為 `lavapipe`、`renderer` 顯示 Mesa 的 `llvmpipe`，且 `errors` 保留首輪 `vulkan` 的錯誤。
 
 ## 2. 換成自己的模型
 

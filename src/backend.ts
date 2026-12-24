@@ -1,6 +1,6 @@
 import { chromium, type Browser } from 'playwright';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { root, type Pose } from './pose.js';
 
 export type Job = {
@@ -22,12 +22,17 @@ const entries = (dir: string) =>
 export async function connectBackend(): Promise<RenderBackend> {
   const executablePath =
     process.env.ANIME_POSE_CHROMIUM ||
-    [chromium.executablePath(), '/usr/bin/chromium', '/usr/bin/google-chrome'].find(existsSync);
+    [
+      chromium.executablePath(),
+      '/usr/bin/chromium',
+      '/usr/bin/google-chrome',
+      '/usr/bin/chromium-browser',
+    ].find(existsSync);
   if (!executablePath)
     throw Error('找不到 Chromium，請執行 npx playwright install chromium 或設定 ANIME_POSE_CHROMIUM');
   const icds = entries('/usr/share/vulkan/icd.d').filter((f) => f.endsWith('.json'));
   const devices = entries('/dev/dri').filter((f) => f.includes('renderD'));
-  const mesa = icds.find((f) => f.includes('lvp'));
+  const mesa = icds.filter((f) => basename(f).startsWith('lvp')).join(delimiter);
   const candidates: { name: string; args: string[]; icd?: string }[] = [];
   const vk = ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface'];
   if (devices.length || process.env.VK_DRIVER_FILES || process.env.VK_ICD_FILENAMES)
