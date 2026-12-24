@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Object3D, Vector3 } from 'three';
 import { applyIK, diagnostics, localAngles, localRotation, solveTwoBone } from '../dist/ik.js';
+import { fitAngles } from '../dist/limits.js';
+import { loadLimits } from '../dist/pose.js';
 
 const point = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const near = (a, b) => assert.ok(a.distanceTo(b) <= 0.0001, `${a.toArray()} vs ${b.toArray()}`);
@@ -105,4 +107,79 @@ test('diagnostics respect final constrained joints and retain finite large error
   assert.equal(report.reachable, false);
   assert.ok(Math.abs(report.targetM[0] / 1e308 + 1) < 1e-14);
   assert.ok(Number.isFinite(report.errorM));
+});
+
+test('equivalent angles fit joint limits without changing the rotation', () => {
+  // mulberry32 keeps the sampled cases identical across runs.
+  let seed = 0x5eed;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const axes = ['x', 'y', 'z'];
+  const excess = (angles, bounds) =>
+    angles.reduce((sum, a, i) => {
+      const range = bounds[axes[i]];
+      return sum + (range ? Math.max(range[0] - a, a - range[1], 0) : 0);
+    }, 0);
+  const same = (a, b, legacy) =>
+    assert.ok(
+      Math.abs(localRotation(a, legacy).dot(localRotation(b, legacy))) >= 1 - 1e-12,
+      `${a} vs ${b}`,
+    );
+  const limits = loadLimits();
+  const narrow = { x: [-10, 10], y: [-30, 30], z: [-10, 10] };
+  const sets = [
+    ...['leftLowerArm', 'rightLowerArm', 'leftUpperLeg', 'leftLowerLeg', 'leftHand'].map(
+      (b) => limits[b],
+    ),
+    { y: [-150, 5] },
+    { x: [0, 120] },
+    narrow,
+  ];
+  let fixed = 0;
+  for (const legacy of [false, true])
+    for (const bounds of sets)
+      for (let n = 0; n < 1000; n++) {
+        const inside = n % 2 === 0;
+        const input = axes.map((axis) => {
+          const [lo, hi] = (inside && bounds[axis]) || [-180, 180];
+          return lo + random() * (hi - lo);
+        });
+        const solved = localAngles(localRotation(input, legacy), legacy);
+        const fitted = fitAngles(solved, bounds);
+        same(fitted, solved, legacy);
+        const before = excess(solved, bounds),
+          after = excess(fitted, bounds);
+        assert.ok(after <= before + 1e-9);
+        if (before === 0) assert.deepEqual(fitted, solved);
+        if (after < before) fixed++;
+        if (axes.every((axis) => bounds[axis])) {
+          if (inside) assert.ok(after <= 1e-9, `${input} -> ${fitted}`);
+        } else if (after > 0)
+          // A partially bounded bone keeps the solved free axes unless the alternative is legal.
+          axes.forEach((axis, i) => bounds[axis] || assert.equal(fitted[i], solved[i]));
+        for (const [i, axis] of axes.entries())
+          if (!bounds[axis]) assert.ok(fitted[i] > -180 && fitted[i] <= 180);
+      }
+  assert.ok(fixed > 0);
+  const elbow = [0, -120, -4];
+  for (const legacy of [false, true]) {
+    const solved = localAngles(localRotation(elbow, legacy), legacy);
+    assert.ok(excess(solved, limits.leftLowerArm) > 0);
+    assert.deepEqual(fitAngles(solved, undefined), solved);
+    for (const bounds of [limits.leftLowerArm, narrow]) {
+      const fitted = fitAngles(solved, bounds);
+      fitted.forEach((a, i) => assert.ok(Math.abs(a - elbow[i]) < 1e-9, `${fitted}`));
+    }
+    assert.ok(Math.abs(excess(fitAngles(solved, narrow), narrow) - 90) < 1e-9);
+  }
+  // Equal excess keeps the solved angles; a partial bound never folds a clamped knee.
+  assert.deepEqual(fitAngles([90, 0, 90], { x: [0, 0] }), [90, 0, 90]);
+  assert.deepEqual(fitAngles([160, 0, 0], { x: [0, 120] }), [160, 0, 0]);
+  const legal = fitAngles([-160, 0, 0], { x: [0, 120] });
+  same(legal, [-160, 0, 0], false);
+  assert.equal(excess(legal, { x: [0, 120] }), 0);
 });
