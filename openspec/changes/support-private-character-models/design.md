@@ -31,13 +31,30 @@
 
 ### §2 本機驗收
 
-在專案根目錄執行，先依 README 準備 Node、Chromium 與建置結果。供驗收的模型保持原位，使用 `MODEL` 傳入已授權、來源可信且資源內嵌的本機檔案路徑。命令手動執行；CI 不設定 `MODEL`。以下命令不複製模型，也不寫入原檔。
+在專案根目錄執行，先依 README 準備 Node、Chromium 與建置結果。若內建模型或預覽有尚未提交的變更，須先另找內容乾淨的簽出環境驗收。供驗收的模型保持原位，使用 `MODEL` 傳入已授權、來源可信且資源內嵌的本機檔案路徑。命令手動執行；CI 不設定 `MODEL`。以下命令不複製模型，也不寫入原檔。
 
 ```bash
 (
   set -eu
   : "${MODEL:?Set MODEL to the local VRM path}"
   test -f "$MODEL" && test -r "$MODEL" || exit 1
+  git diff --quiet HEAD -- previews models/studio.vrm || {
+    printf '%s\n' 'Built-in assets must be unchanged before acceptance.' >&2
+    exit 1
+  }
+  root=$(pwd -P)
+  input=$(realpath -sm -- "$MODEL")
+  resolved=$(realpath -e -- "$MODEL")
+  for p in "$input" "$resolved"; do
+    case "$p" in
+      "$root"/*)
+        git check-ignore -q -- "${p#"$root"/}" 2>/dev/null || {
+          printf '%s\n' 'An in-checkout model must be untracked and ignored.' >&2
+          exit 1
+        }
+        ;;
+    esac
+  done
   test "$(git ls-files -- characters out)" = characters/.gitignore
   for p in characters/probe.vrm characters/.private characters/nested/probe.json out/private-probe/result.json; do
     git check-ignore -q -- "$p" || exit 1
@@ -45,6 +62,7 @@
   umask 077
   mkdir -p out
   run=$(mktemp -d out/private-character.XXXXXXXX)
+  printf '%s\n' "$run"
   git check-ignore -q -- "$run/gallery/probe.json"
   git check-ignore -q -- "$run/preview/report.json"
   git check-ignore -q -- "$run/render/keypoints.json"
@@ -56,13 +74,50 @@
   node dist/cli.js preview wave-casual --out "$run/builtin"
   git diff --quiet HEAD -- previews models/studio.vrm
   test -z "$(git ls-files -- "$run")"
-  printf '%s\n' "$run"
+  node --input-type=module - "$run" <<'JS'
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { PNG } from 'pngjs';
+
+const run = process.argv[2];
+const poses = JSON.parse(execFileSync(process.execPath, ['dist/cli.js', 'list'], { encoding: 'utf8' }));
+const read = (folder, file) => readFileSync(join(run, folder, file));
+const png = (folder, name) => PNG.sync.read(read(folder, `${name}.png`));
+function report(folder, name, id) {
+  const value = JSON.parse(read(folder, `${name}.json`));
+  assert.equal(value.id, id);
+  assert.equal(value.framing.clipped, false, `${id}: clipped`);
+  assert.ok(Array.isArray(value.missingBones), `${id}: missingBones`);
+  assert.ok(Array.isArray(value.warnings), `${id}: warnings`);
+  return value;
+}
+const gallery = new Map();
+for (const { id } of poses) {
+  png('gallery', id);
+  gallery.set(id, report('gallery', id, id));
+}
+const id = 'wave-casual';
+png('preview', 'debug_sheet');
+const preview = report('preview', 'report', id);
+const render = report('render', 'keypoints', id);
+for (const channel of ['color', 'silhouette', 'depth', 'normal', 'openpose', 'part_id']) {
+  const { width, height } = png('render', channel);
+  assert.deepEqual([width, height], preview.camera.resolution);
+}
+for (const field of ['id', 'model', 'vrmVersion', 'camera', 'joints']) {
+  assert.ok(isDeepStrictEqual(preview[field], gallery.get(id)[field]), `gallery/preview: ${field}`);
+  assert.ok(isDeepStrictEqual(preview[field], render[field]), `preview/render: ${field}`);
+}
+JS
 )
 ```
 
-1. 以 `node dist/cli.js list` 核對圖庫中的姿勢 ID。§2 的五項姿勢各應有同名 PNG 與 JSON。打開每份 JSON，確認 `framing.clipped` 為 `false`，檢查 `missingBones` 與 `warnings`，判斷缺骨或警告是否影響該姿勢；有影響時先處理再重驗。比對單張預覽的 `report.json` 與正式輸出的 `keypoints.json`，確認同一姿勢使用同一模型及關節資訊。內建對照預覽應顯示 Studio 人偶。
+1. 檢查圖庫每份 JSON 的 `missingBones` 與 `warnings`，判斷缺骨或警告是否影響姿勢；有影響時先處理再重驗。若命令回報裁切，到列出的輸出目錄檢查構圖。比對自訂模型與內建對照預覽，前者應顯示本機選定的角色，後者應顯示 Studio 人偶。報告的模型名稱可能重複，欄位相等只代表圖庫、預覽與正式輸出一致，不能取代角色外觀比對。
 2. 以正面圖檢查角色朝 +Z。在揮手姿勢檢查角色右手抬起及手指方向；用側視檢查腳底貼地與坐姿膝蓋彎曲，用俯視檢查叉腰時掌心朝向。若為 VRM 0.x，另外檢查轉向與手勢是否反轉。若模型比例或關節角度需修正，將 `extends` 衍生姿勢 JSON 存在該次目錄，保留內建基準；相機調整寫入衍生檔的 `camera`。先執行 `validate`，再以不同的輸出子目錄重跑 `preview` 或 `render`。
-3. 以彩圖核對原材質及頭髮；用彩圖和剪影對照透明邊，再從 `part_id.png` 檢查部位分界。若有 MToon 材質，核對對應材質效果。附註既有 alpha 門檻可能使半透明邊界與彩圖略有差異。結果與備註留在忽略目錄內，不提交模型、報告、衍生檔或影像。
+3. 以彩圖核對原材質及頭髮；用彩圖和剪影對照透明邊，再從 `part_id.png` 檢查部位分界。若有 MToon 材質，檢查其材質效果。附註既有 alpha 門檻可能使半透明邊界與彩圖略有差異。結果與備註留在忽略目錄內，不提交模型、報告、衍生檔或影像。
 
 ## Risks / Trade-offs
 

@@ -18,8 +18,8 @@ CLI 與圖庫程式已能讀取本機 VRM，但專案沒有隨簽出提供的私
 
 ### Modified Capabilities
 
-- `reference-output`：自訂模型圖庫支援獨立輸出目錄並保留內建圖庫路徑。
+- `reference-output`：提供 Git 忽略的本機角色目錄，自訂模型圖庫支援獨立輸出目錄並保留內建圖庫路徑。
 
 ## Impact
 
-只需新增 `characters/.gitignore`，修改 `scripts/gallery.mjs` 的輸出目錄選擇，並更新 `README.md` 的模型說明及 `HANDOFF.md` §2。沿用 CLI 與渲染器，不新增套件、模型格式或自動掃描。
+新增 `characters/.gitignore` 與圖庫參數測試，修改 `scripts/gallery.mjs` 的輸出目錄選擇，並更新 `README.md` 的模型說明及 `HANDOFF.md` §2。沿用 CLI 與渲染器，不新增套件、模型格式或自動掃描。
