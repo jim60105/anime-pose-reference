@@ -39,9 +39,9 @@ export function targetFromWorld(
 1. 在容器捕獲階段的 `pointerdown` 命中可拖曳標記時，先將目前視角的 `OrbitControls.enabled` 設為 `false`，再讓事件傳到畫布，避免同時旋轉視角。`pointerup` 與 `pointercancel` 時恢復。畫布取得指標捕獲，離開畫面仍能繼續拖曳。按下時記錄正規化末端位置 C0、指標在拖曳平面的位置 P0，以及目前的調整。3D 平面的法線為相機方向，2D 平面的法線為固定軸，兩者都通過 C0。
 2. 以正規化節點計算 `bendDirection`。結果為 `null` 時，手臂使用髖部座標的 `[0, 0, -1]`，腿使用 `[0, 0, 1]`，直接填入 `poleDirection`。整次拖曳都使用這個方向，避免彎曲方向隨手抖切換。
 3. 每次移動取射線與平面的交點 P，期望位置為 C0 + (P − P0)。射線與平面平行時沿用前次位置。2D 視角將固定軸設回 C0 的值，再呼叫 `clampToPlane`。3D 視角交由 `applyIK` 限制距離。
-4. 用按下時的調整組成姿勢，將該肢體的 `ikTargets` 換成 `targetFromWorld` 的結果，以 `clamp: false` 與 `ground: posed.shift` 呼叫 `poseAvatar`。參照骨與目標同時含貼地位移，因此相對偏移不受影響。
-5. 從 `solvedBones` 取上下兩節，各以按下時的角度為 `previous` 呼叫 `editedAngles`，寫入暫時的調整。再以一般的 `pose(current, edits)` 重新套用，讓畫面與儲存內容一致。不可使用截斷後的 `solution.bones`，因為手肘彎曲超過 90 度時，求解結果可能是另一組等價角度，先截斷會使手臂變形。臨時的目標不會儲存，既有目標由 `releasedTargets` 解除。
-6. 放開時 `commit` 一步並重新貼地。直接拖曳與單軸控制都使用旋轉既有的開始與結束回呼，拖曳中同樣延後處理 AI 的更新。移動不超過 4 px 視為點選。`pointercancel` 還原按下時的狀態。
+4. 用按下時的調整組成姿勢，將該肢體的 `ikTargets` 換成 `targetFromWorld` 的結果，以 `clamp: false` 與 `ground` 呼叫 `poseAvatar`。`ground` 是按下時的 `posed.shift`，整次拖曳固定不變。參照骨與目標同時含貼地位移，因此相對偏移不受影響。
+5. 從 `solvedBones` 取上下兩節，各以按下時的角度為 `previous` 呼叫 `editedAngles`，寫入暫時的調整。再以 `pose(current, edits, { ground })` 重新套用，讓畫面與儲存內容一致。這一步若省略 `ground`，向下拖曳最低的腳踝時全身會逐格上移，C0 與拖曳平面卻仍在原位，誤差會持續累積。不可使用截斷後的 `solution.bones`，因為手肘彎曲超過 90 度時，求解結果可能是另一組等價角度，先截斷會使手臂變形。臨時的目標不會儲存，既有目標由 `releasedTargets` 解除。
+6. 放開時 `commit` 一步，此時才省略 `ground` 重新貼地。直接拖曳與單軸控制都使用旋轉既有的開始與結束回呼，拖曳中同樣延後處理 AI 的更新。移動不超過 4 px 視為點選。`pointercancel` 還原按下時的狀態。
 
 每個動畫影格最多求解一次，只保留最後一個指標位置。
 
