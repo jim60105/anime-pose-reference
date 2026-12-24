@@ -422,6 +422,8 @@ export function startStudio(options: StudioOptions): Promise<Studio> {
       return null;
     }
     if (source.version !== request.version) {
+      // Reload the records so the reply names the newest four-view sheet even without a live page.
+      refresh();
       let limits: Limits;
       let note = '';
       try {
@@ -486,14 +488,8 @@ export function startStudio(options: StudioOptions): Promise<Studio> {
     }
     // The file is saved; failures from here on are reported in previewError, never as a failed save.
     const next = { ...prepared.next, path };
-    const errors: string[] = [];
-    let sheet: Buffer | null = null;
-    try {
-      sheet = await shoot(record, next.pose);
-    } catch (error) {
-      errors.push('重拍失敗：' + describe(error));
-    }
-    const created = newRun({
+    // The id is taken now, so a CLI run made while re-shooting still counts as newer than the save.
+    const pending = newRun({
       source: 'studio',
       mode: 'preview',
       poseId: next.pose.id,
@@ -503,8 +499,16 @@ export function startStudio(options: StudioOptions): Promise<Studio> {
       style: record.style,
       clamp: record.clamp,
       limitsFile: record.limitsFile,
-      image: sheet ? 'debug_sheet' : null,
+      image: null,
     });
+    const errors: string[] = [];
+    let sheet: Buffer | null = null;
+    try {
+      sheet = await shoot(record, next.pose);
+    } catch (error) {
+      errors.push('重拍失敗：' + describe(error));
+    }
+    const created: RunRecord = { ...pending, image: sheet ? 'debug_sheet' : null };
     // Followed even when the record cannot be written, so the next save does not branch again.
     lastCreated = created;
     known.set(created.id, created);

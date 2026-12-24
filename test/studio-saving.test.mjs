@@ -236,6 +236,26 @@ async function record(file, fields = {}) {
   return { run, source };
 }
 const request = ({ run, source }, bones) => ({ runId: run.id, version: source.version, bones });
+/** Reads the first state pushed on the event stream, which reflects a fresh refresh. */
+async function streamState(s) {
+  const controller = new AbortController();
+  const response = await fetch(s.base + '/events', {
+    headers: { cookie: s.cookie },
+    signal: controller.signal,
+  });
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const match = /event: state\ndata: (.*)\n\n/.exec(buffer);
+      if (match) return JSON.parse(match[1]);
+    }
+  } finally {
+    controller.abort();
+  }
+  throw Error('no state received');
+}
 
 function snapshotDir(dir) {
   return Object.fromEntries(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name))]));
@@ -566,6 +586,40 @@ test('an unwritable record directory still follows the new built-in copy', async
   assert.equal(again.status, 200);
   assert.equal(again.data.path, created);
   assert.deepEqual(JSON.parse(readFileSync(created, 'utf8')).bones.head, [3, 4, 0]);
+
+  // A later CLI run still takes over from the in-memory record.
+  chmodSync(runsDir, 0o700);
+  const other = writeDoc(s.dir, 'other', { schemaVersion: '1.0', id: 'other', camera });
+  await record(other);
+  assert.equal((await streamState(s)).current.path, other);
+});
+
+test('CLI runs made during or after a save are followed', async (t) => {
+  let release = () => {};
+  let gate = Promise.resolve();
+  const s = await setup(t, {
+    render: async () => {
+      await gate;
+      return { info: {}, output: { images: { debug_sheet: sheet.toString('base64') }, metadata: {} } };
+    },
+  });
+  const file = writeDoc(s.dir, 'pose', { schemaVersion: '1.0', id: 'pose', camera });
+  const other = writeDoc(s.dir, 'other', { schemaVersion: '1.0', id: 'other', camera });
+  const saved = await s.post('/save', request(await record(file), { head: [1, 0, 0] }));
+  assert.equal(saved.data.state.current.path, file);
+  await record(other);
+  assert.equal((await streamState(s)).current.path, other);
+
+  // A run recorded while the save is still re-shooting is newer than the save.
+  gate = new Promise((resolve) => (release = resolve));
+  const pending = s.post('/save', request(await record(file), { head: [2, 0, 0] }));
+  await sleep(100);
+  await record(other);
+  release();
+  const reply = await pending;
+  assert.equal(reply.status, 200);
+  assert.equal(reply.data.state.current.path, other);
+  assert.equal(listRuns()[1].source, 'studio');
 });
 
 test('write failures and unreadable pose files leave the file intact', async (t) => {
@@ -595,7 +649,7 @@ test('write failures and unreadable pose files leave the file intact', async (t)
   assert.equal(s.jobs.length, 0);
 });
 
-test('closing the studio drops queued saves', async (t) => {
+test('closing the studio finishes the running save and drops queued ones', async (t) => {
   let release;
   const gate = new Promise((resolve) => (release = resolve));
   const s = await setup(t, {
@@ -604,17 +658,26 @@ test('closing the studio drops queued saves', async (t) => {
       return { info: {}, output: { images: { debug_sheet: sheet.toString('base64') }, metadata: {} } };
     },
   });
-  const file = writeDoc(s.dir, 'pose', { schemaVersion: '1.0', id: 'pose', camera });
-  const recorded = await record(file);
-  const first = s.post('/preview', request(recorded, {})).catch(() => null);
+  const first = writeDoc(s.dir, 'first', { schemaVersion: '1.0', id: 'first', camera });
+  const second = writeDoc(s.dir, 'second', { schemaVersion: '1.0', id: 'second', camera });
+  const running = s.post('/save', request(await record(first), { head: [7, 0, 0] })).catch(() => null);
+  const queued = request(await record(second), { head: [8, 0, 0] });
   await sleep(100);
-  const second = s.post('/save', request(recorded, { head: [8, 0, 0] })).catch(() => null);
+  const waiting = s.post('/save', queued).catch(() => null);
   await sleep(100);
   const closed = s.studio.close();
+  await sleep(50);
   release();
   await closed;
-  await Promise.all([first, second]);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).bones, undefined);
+  // The running save completed its record before close() resolved; the queued one never started.
+  assert.deepEqual(JSON.parse(readFileSync(first, 'utf8')).bones.head, [7, 0, 0]);
+  const studioRuns = listRuns().filter((run) => run.source === 'studio');
+  assert.deepEqual(
+    studioRuns.map((run) => run.poseFile),
+    [first],
+  );
+  assert.equal(JSON.parse(readFileSync(second, 'utf8')).bones, undefined);
+  await Promise.all([running, waiting]);
 });
 
 test('a saved arm angle replaces the released wrist target in a real render', async (t) => {
