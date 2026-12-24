@@ -520,8 +520,13 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
 
   await t.test('updates that arrive during a drag wait for the release', async () => {
     assert.equal(await selected(), 'head');
+    const stale = page.getByTestId('stale');
+    const run = await record(live, v1);
+    await page.locator(`[data-testid="run"][data-run="${run.id}"]`).waitFor({ timeout: 5000 });
+    assert.equal(await stale.isHidden(), true);
     // Held without moving: released without an edit, so the update applies on release.
     let point = await ring('red');
+    const box = await canvas.boundingBox();
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
     let old = current;
@@ -529,8 +534,12 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await poseId('edit-renamed');
     await page.waitForTimeout(300);
     assert.equal(await version(), old);
+    // Notices above the view wait too, so the canvas does not move under the pointer.
+    assert.equal(await stale.isHidden(), true);
+    assert.deepEqual(await canvas.boundingBox(), box);
     await page.mouse.up();
     assert.equal(await version(), current);
+    assert.equal(await stale.isVisible(), true);
 
     // Moved: the drag becomes an edit, so the update waits behind it.
     const to = await grab(await ring('red'), 0);
@@ -572,6 +581,19 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     for (const [name, joint] of Object.entries(report.joints))
       if (after[name]) assert.ok(gap(after[name], { world: joint }) <= 0.001, name);
     assert.ok(readFileSync(live).equals(baseBytes), 'pose file unchanged');
+  });
+
+  await t.test('closing the page with unsaved edits opens the leave dialog', async () => {
+    assert.deepEqual(await edits(), ['rightUpperArm']);
+    const dialog = new Promise((resolve) =>
+      page.once('dialog', async (shown) => {
+        resolve(shown.type());
+        await shown.dismiss();
+      }),
+    );
+    await page.close({ runBeforeUnload: true });
+    assert.equal(await Promise.race([dialog, sleep(5000).then(() => 'none')]), 'beforeunload');
+    assert.equal(page.isClosed(), false);
   });
 
   assert.deepEqual(pageErrors, []);

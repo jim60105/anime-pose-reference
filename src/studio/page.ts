@@ -125,16 +125,19 @@ function render() {
   if (!state) return;
   const { runs, current } = state;
   if (selected && !runs.some((run) => run.id === selected && run.image)) selected = null;
-  empty.hidden = runs.length > 0 || !!current || !!state.error;
-  details.hidden = !current;
+  // The notices sit above the 3D view and move it; during a drag they wait so the drag cannot jump.
+  if (!dragging) {
+    empty.hidden = runs.length > 0 || !!current || !!state.error;
+    details.hidden = !current;
+    stale.hidden = !current?.sheet || current.version === current.sheet.version;
+    errorBox.hidden = !state.error;
+  }
   if (current) {
     poseId.textContent = current.poseId;
     posePath.textContent = current.path;
     model.textContent = current.model;
     document.title = current.poseId + ' · 姿勢工作室';
   } else document.title = '姿勢工作室';
-  stale.hidden = !current?.sheet || current.version === current.sheet.version;
-  errorBox.hidden = !state.error;
   errorBox.textContent = state.error ?? '';
 
   const shownId = selected ?? current?.sheet?.runId ?? null;
@@ -209,7 +212,9 @@ function boneLabel(bone: string) {
   return name ? `${sides[side] ?? ''}${name}（${bone}）` : bone;
 }
 const degrees = (value: number) => `${value.toFixed(3)}°`;
-const formatAngles = ([x, y, z]: Vec) => `X ${degrees(x)}　Y ${degrees(y)}　Z ${degrees(z)}`;
+// No-break spaces keep each axis next to its value when the line wraps.
+const formatAngles = ([x, y, z]: Vec) =>
+  `X\u00a0${degrees(x)}　Y\u00a0${degrees(y)}　Z\u00a0${degrees(z)}`;
 const jointOrder = [...bodyJoints, ...fingerJoints];
 const byJointOrder = (a: string, b: string) => {
   const rank = (name: string) =>
@@ -398,6 +403,7 @@ const viewport = createViewport($<HTMLDivElement>('#stage'), {
       note(edits, steps.edits, warnings);
       steps = commit(steps, edits);
     }
+    render();
     settle();
   },
 });
