@@ -7,8 +7,8 @@
 
 ## 2. 姿勢與產物
 
-- [ ] 2.1 依「內建姿勢」修改兩份姿勢檔。執行 `node --test test/pose.test.mjs test/ik.test.mjs test/render.test.mjs`，全部通過。
-- [ ] 2.2 取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery`，更新五張預覽。執行 `render wave-casual --out examples/wave-casual`，再將 `preview wave-casual --out out/example` 的 `report.json` 複製到該目錄。確認五個姿勢都沒有 `clipped`、`missingBones` 為空，範例目錄的檔名清單不變。
+- [x] 2.1 依「內建姿勢」修改兩份姿勢檔。執行 `node --test test/pose.test.mjs test/ik.test.mjs test/render.test.mjs`，全部通過。
+- [x] 2.2 取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery`，更新五張預覽。執行 `render wave-casual --out examples/wave-casual`，再將 `preview wave-casual --out out/example` 的 `report.json` 複製到該目錄。確認五個姿勢都沒有 `clipped`、`missingBones` 為空，範例目錄的檔名清單不變。
 
 ## 3. 整合
 
