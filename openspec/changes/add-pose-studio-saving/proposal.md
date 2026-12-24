@@ -12,13 +12,13 @@
 - 內建姿勢庫不會被覆寫，改為建立繼承原姿勢的新檔。
 - 肢體原本由 `ikTargets` 控制時，改動其上下兩節會移除該肢體的目標。
 
-本變更只提供伺服器介面，操作按鈕由 `add-studio-joint-rotation` 加入。
+本變更只提供伺服器介面，操作按鈕由 `add-studio-save-controls` 加入。
 
 ## Batch: pose-studio
 
 depends-on: add-pose-studio-viewer
 
-- 衝突：與 `add-pose-run-records` 都會修改 `src/pose.ts`、`src/cli.ts`，與前兩項都會修改 `src/studio/server.ts`、`src/studio/protocol.ts`，與 `add-studio-joint-rotation`、`add-studio-limb-dragging` 都會修改 `src/ik.ts`，須依序實作。
+- 衝突：與 `add-pose-run-records` 都會修改 `src/pose.ts`、`src/cli.ts`，與 `add-pose-studio-server`、`add-pose-studio-viewer` 都會修改 `src/studio/server.ts`、`src/studio/protocol.ts`，與 `add-studio-joint-rotation`、`add-studio-limb-dragging` 都會修改 `src/ik.ts`，須依序實作。
 
 ## Capabilities
 

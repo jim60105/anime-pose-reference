@@ -71,7 +71,7 @@ export type ErrorReply = { error: string };
 
 伺服器在記憶體保留啟動後看過的 `RunRecord`，以 `Map` 依 ID 查詢，圖片路由除外。如此使用者編輯較久、紀錄已被清理時仍可儲存。
 
-所有 `POST` 經由同一條 Promise 佇列依序執行。`/save` 在佇列內同步完成讀檔、比對版本、`applyEdits`、`documentJson`、`parseSource` 與寫檔，中間不使用 `await`。
+所有 `POST` 經由同一條 Promise 佇列依序執行。兩個介面都以 `parseSource(path, documentJson(applyEdits(raw, pose, bones)))` 取得要拍攝的姿勢，不可直接合併骨骼，否則未解除的 IK 目標會蓋掉調整。`/save` 在佇列內同步完成讀檔、比對版本、上述轉換與寫檔，中間不使用 `await`。
 
 ### 寫檔
 
@@ -87,7 +87,9 @@ export type ErrorReply = { error: string };
 
 ### 儲存後重拍
 
-寫檔後以新內容執行 `poseJob` 與 `run`，成功時 `recordRun({ source: 'studio', mode: 'preview', image: 'debug_sheet', … }, sheet)`。渲染失敗時以 `image: null` 記錄，錯誤放入 `previewError`。兩種情形都會產生最新紀錄，因此新建的檔案會成為目前姿勢。寫入紀錄本身失敗時也放入 `previewError`，不回報儲存失敗。回應前呼叫 `refresh()`，將最新的 `StudioState` 放入 `state`。
+寫檔後以新內容執行 `poseJob` 與 `run`，成功時呼叫 `recordRun(newRun({ source: 'studio', mode: 'preview', image: 'debug_sheet', … }), sheet)`。渲染失敗時以 `image: null` 記錄，錯誤放入 `previewError`。寫入紀錄本身失敗時也放入 `previewError`，不回報儲存失敗。
+
+伺服器另在記憶體保留最後一筆由 `newRun` 產生的紀錄，`refresh()` 取它與 `listRuns()[0]` 中 ID 較大者作為最新紀錄。因此不論重拍或寫入紀錄是否成功，新建的檔案都會成為目前姿勢，再次儲存不會從內建姿勢重新分支。回應前呼叫 `refresh()`，將最新的 `StudioState` 放入 `state`。
 
 `startStudio` 的選項增加 `render?: typeof run`，預設為 `run`，供測試模擬失敗。
 
