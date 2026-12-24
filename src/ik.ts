@@ -1,0 +1,150 @@
+import { Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import type { Bone, Pose, Vec } from './pose.js';
+
+const eps = 1e-8;
+const chains = {
+  leftWrist: ['leftUpperArm', 'leftLowerArm', 'leftHand'],
+  rightWrist: ['rightUpperArm', 'rightLowerArm', 'rightHand'],
+  leftAnkle: ['leftUpperLeg', 'leftLowerLeg', 'leftFoot'],
+  rightAnkle: ['rightUpperLeg', 'rightLowerLeg', 'rightFoot'],
+} as const;
+type Key = keyof typeof chains;
+const position = (node: Object3D) => node.getWorldPosition(new Vector3());
+const rotation = (node: Object3D) => node.getWorldQuaternion(new Quaternion());
+const magnitude = (v: Vector3) => Math.hypot(v.x, v.y, v.z);
+function leastAligned({ x, y, z }: Vector3) {
+  const min = Math.min(Math.abs(x), Math.abs(y), Math.abs(z));
+  return min === Math.abs(x)
+    ? new Vector3(1, 0, 0)
+    : min === Math.abs(y)
+      ? new Vector3(0, 1, 0)
+      : new Vector3(0, 0, 1);
+}
+
+export function solveTwoBone(
+  A: Vector3,
+  B: Vector3,
+  C: Vector3,
+  target: Vector3,
+  pole: Vector3,
+  key: Key,
+) {
+  const upper = B.clone().sub(A);
+  const a = upper.length(),
+    b = C.distanceTo(B);
+  if (a <= eps || b <= eps) throw Error(`${key}: ${chains[key][a <= eps ? 0 : 1]} 骨段過短`);
+  const u = target.clone().sub(A);
+  const d = magnitude(u);
+  if (!Number.isFinite(d)) throw Error(`${key}: 目標距離超出數值範圍`);
+  const r = MathUtils.clamp(d, Math.abs(a - b), a + b);
+  if (d <= eps) {
+    u.copy(C).sub(A);
+    if (u.length() <= eps) u.copy(upper);
+    u.normalize();
+  } else u.divideScalar(d);
+  const v = pole.clone().projectOnPlane(u);
+  if (v.length() <= eps) v.copy(upper).projectOnPlane(u);
+  if (v.length() <= eps) v.copy(leastAligned(u)).projectOnPlane(u);
+  v.normalize();
+  const x = r <= eps ? 0 : ((a - b) * (a + b) + r * r) / (2 * r);
+  const middle = A.clone()
+    .addScaledVector(u, x)
+    .addScaledVector(v, Math.sqrt(Math.max(0, a * a - x * x)));
+  return { middle, end: A.clone().addScaledVector(u, r), lengthsM: [a, b], reachable: d === r };
+}
+
+function swing(node: Object3D, child: Object3D, to: Vector3) {
+  const origin = position(node);
+  const from = position(child).sub(origin).normalize();
+  const direction = to.clone().sub(origin).normalize();
+  const axis = new Vector3().crossVectors(from, direction);
+  const sine = axis.length(),
+    cosine = from.dot(direction);
+  if (sine <= Number.EPSILON) {
+    if (cosine >= 0) return;
+    axis.crossVectors(leastAligned(from), from);
+  }
+  const delta = new Quaternion().setFromAxisAngle(axis.normalize(), Math.atan2(sine, cosine));
+  const world = delta.multiply(rotation(node));
+  if (node.parent) world.premultiply(rotation(node.parent).invert());
+  node.quaternion.copy(world.normalize());
+  node.updateMatrixWorld(true);
+}
+
+// VRM 0.x uses the opposite rest-facing axis. This conversion is its own inverse.
+function convert(q: Quaternion, legacy: boolean) {
+  if (legacy) {
+    q.x *= -1;
+    q.z *= -1;
+  }
+  return q;
+}
+export function localRotation(angles: Vec, legacy: boolean) {
+  const [x, y, z] = angles.map(MathUtils.degToRad);
+  return convert(new Quaternion().setFromEuler(new Euler(x, y, z, 'XYZ')), legacy);
+}
+export function localAngles(q: Quaternion, legacy: boolean): Vec {
+  // Avoid Three's early gimbal-lock branch: replay needs the Z rotation near ±90°.
+  const m = new Matrix4().makeRotationFromQuaternion(convert(q.clone(), legacy)).elements;
+  const c = Math.hypot(m[0], m[4]);
+  const x = c > 1e-12 ? Math.atan2(-m[9], m[10]) : Math.atan2(m[6], m[5]);
+  const z = c > 1e-12 ? Math.atan2(-m[4], m[0]) : 0;
+  return [x, Math.atan2(m[8], c), z].map(MathUtils.radToDeg) as Vec;
+}
+
+type Measurement = { key: Key; target: Vector3; lengthsM: number[]; reachable: boolean };
+export function applyIK(
+  targets: NonNullable<Pose['ikTargets']>,
+  lookup: (name: Bone) => Object3D | null,
+  legacy: boolean,
+) {
+  const pending = [];
+  for (const key of Object.keys(chains) as Key[]) {
+    const t = targets[key];
+    if (!t) continue;
+    function requireNode(name: Bone) {
+      const node = lookup(name);
+      if (!node) throw Error(`${key}: 缺少 ${name}`);
+      return node;
+    }
+    const reference = requireNode(t.relativeTo);
+    const q = rotation(reference);
+    if (legacy) q.multiply(new Quaternion(0, 1, 0, 0));
+    const target = new Vector3(...t.offset).applyQuaternion(q).add(position(reference));
+    const scale = Math.max(...t.poleDirection.map(Math.abs));
+    const [x, y, z] = t.poleDirection;
+    const pole = new Vector3(x / scale, y / scale, z / scale).normalize().applyQuaternion(q);
+    const [upper, lower, tip] = chains[key].map(requireNode);
+    const solution = solveTwoBone(position(upper), position(lower), position(tip), target, pole, key);
+    pending.push({ key, target, upper, lower, tip, solution });
+  }
+  const bones: Pose['bones'] = {};
+  const measurements: Measurement[] = [];
+  for (const { key, target, upper, lower, tip, solution } of pending) {
+    const { middle, end, lengthsM, reachable } = solution;
+    swing(upper, lower, middle);
+    swing(lower, tip, end);
+    bones[chains[key][0]] = localAngles(upper.quaternion, legacy);
+    bones[chains[key][1]] = localAngles(lower.quaternion, legacy);
+    measurements.push({ key, target, lengthsM, reachable });
+  }
+  return { bones, measurements };
+}
+
+export function diagnostics(
+  measurements: Measurement[],
+  joints: Partial<Record<Bone, Vec>>,
+  shift: number,
+) {
+  return Object.fromEntries(
+    measurements.map(({ key, target, lengthsM, reachable }) => {
+      const tip = chains[key][2];
+      const actualM = joints[tip];
+      if (!actualM) throw Error(`${key}: 缺少 ${tip}`);
+      const targetM = [target.x, target.y + shift, target.z];
+      const errorM = magnitude(new Vector3(...actualM).sub(new Vector3(...targetM)));
+      if (!Number.isFinite(errorM)) throw Error(`${key}: 誤差超出數值範圍`);
+      return [key, { lengthsM, reachable, targetM, actualM, errorM }];
+    }),
+  );
+}

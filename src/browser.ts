@@ -10,15 +10,25 @@ import { VRMLoaderPlugin, VRMUtils, type VRM, VRMHumanBoneName } from '@pixiv/th
 import { assignParts, material, palette, type Pass } from './materials.js';
 import { canvas, project, png, type Joints } from './projection.js';
 import { classifyGeometry, handRect, serializeReference } from './reference.js';
-import { capturePass, expandExclusion, instanceBounds, meshExclusion, type Evidence } from './occlusion.js';
+import {
+  capturePass,
+  expandExclusion,
+  instanceBounds,
+  meshExclusion,
+  type Evidence,
+} from './occlusion.js';
 import { sheet } from './sheet.js';
-import type { Bone, Vec } from './pose.js';
+import type { Bone, Pose, Vec } from './pose.js';
+import { applyIK, diagnostics, localRotation } from './ik.js';
+import { checkAngles } from './limits.js';
 
 window.renderPose = async ({
   pose,
   mode,
   style,
   warnings,
+  limits,
+  clamp,
   normalX,
   normalY,
   svgReference,
@@ -42,21 +52,26 @@ window.renderPose = async ({
     scene.add(light);
   }
   const missingBones: string[] = [];
-  for (const [name, angles] of Object.entries(pose.bones)) {
-    const node = vrm.humanoid.getNormalizedBoneNode(name as Bone);
-    if (!node) {
-      missingBones.push(name);
-      continue;
+  const legacy = vrm.meta.metaVersion === '0';
+  function applyBones(bones: Pose['bones']) {
+    for (const [name, angles] of Object.entries(bones)) {
+      const node = vrm.humanoid.getNormalizedBoneNode(name as Bone);
+      if (!node) {
+        missingBones.push(name);
+        continue;
+      }
+      node.quaternion.copy(localRotation(angles, legacy));
     }
-    const [x, y, z] = angles.map(T.MathUtils.degToRad);
-    const q = new T.Quaternion().setFromEuler(new T.Euler(x, y, z, pose.eulerOrder));
-    if (vrm.meta.metaVersion === '0') {
-      q.x *= -1;
-      q.z *= -1;
-    }
-    node.quaternion.copy(q);
   }
+  applyBones(pose.bones);
   vrm.scene.position.add(new T.Vector3(...pose.hipsOffset));
+  let solution: ReturnType<typeof applyIK> | undefined;
+  if (pose.ikTargets && Object.keys(pose.ikTargets).length) {
+    scene.updateMatrixWorld(true);
+    solution = applyIK(pose.ikTargets, (name) => vrm.humanoid.getNormalizedBoneNode(name), legacy);
+    warnings.push(...checkAngles(solution.bones, limits, clamp));
+    applyBones(solution.bones);
+  }
   vrm.update(0);
   scene.updateMatrixWorld(true);
   const meshes = new Map<T.Mesh, T.Material | T.Material[]>();
@@ -70,6 +85,7 @@ window.renderPose = async ({
   });
   const box = new T.Box3().setFromObject(vrm.scene, true);
   if (box.isEmpty()) throw Error('模型沒有幾何資料');
+  const shift = pose.grounding === 'auto' ? -box.min.y : 0;
   if (pose.grounding === 'auto') {
     vrm.scene.position.y -= box.min.y;
     box.translate(new T.Vector3(0, -box.min.y, 0));
@@ -144,6 +160,7 @@ window.renderPose = async ({
     boundsM: { min: box.min.toArray(), max: box.max.toArray() },
     joints,
     missingBones,
+    ...(solution && { ik: diagnostics(solution.measurements, joints, shift) }),
     warnings,
   };
   if (mode === 'preview') {
@@ -154,7 +171,9 @@ window.renderPose = async ({
   r.setSize(w, h, false);
   const reference = svgReference || handDetail;
   const color = reference ? canvas(w, h) : undefined;
-  const evidence: Evidence | undefined = skeletonOcclusion ? { min, max, exclusions, instances } : undefined;
+  const evidence: Evidence | undefined = skeletonOcclusion
+    ? { min, max, exclusions, instances }
+    : undefined;
   const scratch = evidence && canvas(w, h);
   for (const pass of ['color', 'silhouette', 'depth', 'normal', 'part_id'] as const) {
     setPass(pass === 'color' && style === 'mannequin' ? 'mannequin' : pass);
@@ -213,5 +232,16 @@ window.renderPose = async ({
     }
   }
   if (r.getContext().isContextLost()) throw Error('WebGL context lost');
-  return { images, svgs, skippedHands, metadata: { ...info, ...skeleton.data, normalY, palette } };
+  let resolved: Pose | undefined;
+  if (solution) {
+    const { $schema, extends: base, handPreset, ikTargets, ...fk } = pose;
+    resolved = { ...fk, bones: { ...fk.bones, ...solution.bones } };
+  }
+  return {
+    images,
+    svgs,
+    skippedHands,
+    resolved,
+    metadata: { ...info, ...skeleton.data, normalY, palette },
+  };
 };

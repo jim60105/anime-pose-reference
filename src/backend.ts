@@ -1,7 +1,7 @@
 import { chromium, type Browser } from 'playwright';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
-import { root, type Pose } from './pose.js';
+import { root, type Pose, type Limits } from './pose.js';
 import type { HandSkip, Side } from './reference.js';
 
 export type Job = {
@@ -12,11 +12,14 @@ export type Job = {
   normalX: 'right' | 'left';
   normalY: 'up' | 'down';
   warnings: unknown[];
+  limits: Limits;
+  clamp: boolean;
   svgReference?: boolean;
   handDetail?: boolean;
   skeletonOcclusion?: boolean;
 };
 export type Output = {
+  resolved?: Pose;
   images: Record<string, string>;
   svgs?: Partial<Record<'skeleton' | `hand-${Side}`, string>>;
   skippedHands?: Partial<Record<Side, HandSkip>>;
