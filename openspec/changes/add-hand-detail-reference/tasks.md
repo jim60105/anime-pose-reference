@@ -8,4 +8,10 @@
 
 ## 2. 本機驗收
 
-- [ ] 2.1 在 README.md 說明選項組合、座標契約、略過或失敗條件與限制。使用內建人偶執行 `node dist/cli.js render wave-casual --hand-detail --svg-reference -o out/hand-detail-reference`，核對hand-left.png、hand-left.svg、hand-right.png、hand-right.svg與本次清單，依「手部放大圖與可逆座標審查表」記錄結果，不需要私人 VRM。
+- [x] 2.1 在 README.md 說明選項組合、座標契約、略過或失敗條件與限制。使用內建人偶執行 `node dist/cli.js render wave-casual --hand-detail --svg-reference -o out/hand-detail-reference`，核對hand-left.png、hand-left.svg、hand-right.png、hand-right.svg與本次清單，依「手部放大圖與可逆座標審查表」記錄結果，不需要私人 VRM。
+
+### 手部放大圖與可逆座標審查表
+
+內建人偶的 `wave-casual` 輸出目錄與 `files` 相符，含兩側 PNG 與 SVG 配對，`skippedHands` 為 `{}`。將同側 SVG 疊上 PNG 後，角色右手五指張開，左手側向下垂，部分指節重疊。兩側腕點與指尖均在圖內。
+
+將 SVG 縮至 25%，依原圖座標放回 `color.png`。左手原點為 `(517, 532)`，範圍為 25 × 98 像素。右手原點為 `(105, 171)`，範圍為 81 × 88 像素。指尖描線對齊畫面左上方舉起的右手及右下方垂放的左手，未見左右互換或邊界截斷。
