@@ -20,7 +20,7 @@ import {
 import { sheet } from './sheet.js';
 import type { Bone, Pose, Vec } from './pose.js';
 import { applyIK, diagnostics, localRotation } from './ik.js';
-import { checkAngles } from './limits.js';
+import { checkAngles, fitAngles } from './limits.js';
 
 window.renderPose = async ({
   pose,
@@ -69,6 +69,8 @@ window.renderPose = async ({
   if (pose.ikTargets && Object.keys(pose.ikTargets).length) {
     scene.updateMatrixWorld(true);
     solution = applyIK(pose.ikTargets, (name) => vrm.humanoid.getNormalizedBoneNode(name), legacy);
+    for (const [bone, angles] of Object.entries(solution.bones))
+      solution.bones[bone as Bone] = fitAngles(angles, limits[bone as Bone]);
     warnings.push(...checkAngles(solution.bones, limits, clamp));
     applyBones(solution.bones);
   }

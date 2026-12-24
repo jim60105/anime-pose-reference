@@ -456,6 +456,58 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
       assert.ok(!leftWrist.reachable && leftWrist.errorM>4);
     }
     assert.ok(!('ik' in await preview('empty-ik',{ikTargets:{}})));
+    // Derive the target from the dummy so a proportion change cannot invalidate the case.
+    const elbow = { leftUpperArm: [0, 0, -60], leftLowerArm: [0, -120, -4] };
+    const start = (await preview('elbow-fk', { bones: elbow })).joints;
+    const sub = (a, b) => a.map((v, i) => v - b[i]);
+    const middle = start.leftUpperArm.map((v, i) => (v + start.leftHand[i]) / 2);
+    const wrist = target(sub(start.leftHand, start.hips), sub(start.leftLowerArm, middle));
+    const bent = { bones: elbow, ikTargets: { leftWrist: wrist } };
+    for (const clamp of [false, true]) {
+      const report = await preview('elbow-' + clamp, bent, ...(clamp ? ['--clamp'] : []));
+      assert.ok(!report.warnings.some((w) => w.bone === 'leftLowerArm'), JSON.stringify(report.warnings));
+      assert.ok(report.ik.leftWrist.errorM <= 0.0001);
+    }
+    // The resolved equivalent angles replay under --clamp without new warnings.
+    pose('standing-neutral', bent);
+    assert.deepEqual((await call('render', path, '-o', file('elbow-ik'), '--clamp')).warnings, []);
+    const solved = meta('elbow-ik', 'resolved').bones.leftLowerArm;
+    solved.forEach((a, i) => assert.ok(Math.abs(a - elbow.leftLowerArm[i]) < 1e-4, `${solved}`));
+    const replayed = await call('preview', file('elbow-ik', 'resolved.json'), '-o', file('elbow-replay'), '--clamp');
+    assert.deepEqual(replayed.warnings, []);
+    const original = meta('elbow-ik', 'keypoints').joints;
+    const replayJoints = meta('elbow-replay', 'report').joints;
+    assert.deepEqual(Object.keys(replayJoints).sort(), Object.keys(original).sort());
+    for (const [name, xyz] of Object.entries(original))
+      assert.ok(new Vector3(...xyz).distanceTo(new Vector3(...replayJoints[name])) <= 1e-4, name);
+    // When no equivalent fits, the closest one still warns and clamps.
+    const narrow = file('narrow.json');
+    writeFileSync(narrow, JSON.stringify({ leftLowerArm: { x: [-95, 95], y: [-100, 5], z: [-150, 150] } }));
+    const reach = { ...bent, bones: { ...elbow, leftLowerArm: [0, -100, -4] } };
+    for (const clamp of [false, true]) {
+      const report = await preview('narrow-' + clamp, reach, '--limits', narrow, ...(clamp ? ['--clamp'] : []));
+      const arm = report.warnings.filter((w) => w.bone === 'leftLowerArm');
+      assert.equal(arm.length, 1, JSON.stringify(arm));
+      assert.ok(arm[0].axis === 'y' && arm[0].value < -100 && arm[0].clamped === clamp);
+      assert.ok(clamp ? report.ik.leftWrist.errorM > 0.01 : report.ik.leftWrist.errorM <= 1e-4);
+    }
+    // Directly specified angles keep their values while another limb is solved.
+    const direct = { bones: { leftLowerArm: [-180, -60, 176] }, ikTargets: { rightWrist: ikTargets.rightWrist } };
+    const axesOf = (warnings) =>
+      warnings.filter((w) => w.bone === 'leftLowerArm').map(({ axis, value, clamped }) => [axis, value, clamped]);
+    const loose = await preview('direct', direct);
+    assert.deepEqual(axesOf(loose.warnings), [
+      ['x', -180, false],
+      ['z', 176, false],
+    ]);
+    assert.ok(loose.ik.rightWrist.errorM <= 1e-4);
+    pose('standing-neutral', direct);
+    const kept = await call('render', path, '-o', file('direct'), '--clamp');
+    assert.deepEqual(axesOf(kept.warnings), [
+      ['x', -180, true],
+      ['z', 176, true],
+    ]);
+    assert.deepEqual(meta('direct', 'resolved').bones.leftLowerArm, [-95, -60, 150]);
   });
   pose('wave-casual');
   const first = await call('render', path, '--out', file('first'));
