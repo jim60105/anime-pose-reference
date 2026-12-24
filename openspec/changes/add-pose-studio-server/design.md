@@ -54,10 +54,11 @@ export type Current = {
   poseId: string;
   path: string;
   version: string; // file on disk now
-  capturedVersion: string; // RunRecord.version
+  sheet: { runId: string; version: string } | null; // newest four-view sheet
   model: string; // basename only
 };
 export type StudioState = {
+  instance: string; // random ID chosen at server startup
   revision: number;
   runs: PublicRun[]; // newest first
   current: Current | null;
@@ -69,9 +70,11 @@ export type StudioState = {
 
 - 有 SSE 用戶端時，每 500 ms 呼叫一次 `refresh()`，最後一個用戶端離開即停止。不使用 `fs.watch`，因為原子改名與繼承鏈會讓監看對象持續改變。
 - `refresh()` 取 `listRuns()[0]`，以 `readSource(run.poseFile)` 取得目前姿勢。除了 `revision` 以外的內容改變時，`revision` 加一並廣播。新連線立即收到目前狀態。
-- 讀取失敗時設定 `error`。若最新紀錄與上一個有效 `current` 的 `path` 相同，保留 `current`，否則設為 `null`。
+- `sheet` 取 `poseFile` 與 `model` 都和最新紀錄相同、`mode` 為 `preview` 且 `image` 不為 `null` 的最新一筆，沒有時為 `null`。`render` 只存彩圖，不能取代四視圖。
+- 姿勢檔讀取失敗時設定 `error`。若最新紀錄與上一個有效 `current` 的 `path` 相同，保留 `current`，否則設為 `null`。
 - 每 15 秒送出一行 SSE 註解維持連線。
-- 網頁忽略 `revision` 小於已接收值的狀態。
+- `instance` 相同時，網頁忽略 `revision` 小於已接收值的狀態。`instance` 不同時重設已接收值，因為伺服器重新啟動後會從頭計數。
+- `EventSource` 收到 401 後不會自行重連。網頁在 `readyState` 為 `CLOSED` 時每三秒重新建立連線，並提示使用者在新分頁開啟終端機顯示的新網址。兩個分頁共用同一連接埠的 cookie，授權後原分頁即可恢復，不需重新整理。
 
 ### 網頁
 
@@ -79,7 +82,7 @@ export type StudioState = {
 
 - 色彩沿用 `src/sheet.ts`：深藍文字 `#182938`、底色 `#e6ebeb`、強調 `#168d93`、左側 `#23a6ae`、右側 `#fa724b`。
 - 寬度小於 800 px 時改為上下排列。放大使用原生 `<dialog>` 的 `showModal()`。
-- `source` 為 `cli` 時顯示「AI 拍攝」，為 `studio` 時顯示「你重拍」。`version !== capturedVersion` 時顯示「姿勢已更新，圖片尚未重拍」。
+- `source` 為 `cli` 時顯示「AI 拍攝」，為 `studio` 時顯示「你重拍」。`sheet` 不為 `null` 且 `version !== sheet.version` 時顯示「姿勢已更新，四視圖尚未重拍」。`sheet` 為 `null` 時顯示「尚無四視圖」。
 - 供測試使用的標記：`data-testid` 為 `pose-id`、`pose-path`、`sheet`、`stale`、`error`、`empty`、`run`。
 - SSE 斷線時顯示「連線中斷，重新連線中」。
 
@@ -97,4 +100,4 @@ esbuild src/studio/page.ts src/studio/index.html src/studio/studio.css --bundle 
 
 - [HTTP 未加密，同網段可能竊聽權杖] → 預設只限本機，對外開放時警告並記載 SSH 通道。
 - [權杖留在終端機紀錄] → 每次啟動都更換。
-- [每 500 ms 讀檔] → 只有連線時才執行，資料量上限為 20 筆小型 JSON 與一條繼承鏈。
+- [每 500 ms 讀檔] → 只有連線時才執行，資料量上限為 40 筆小型 JSON 與一條繼承鏈。

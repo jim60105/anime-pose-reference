@@ -8,14 +8,14 @@
 
 - 新增 `studio` 指令，預設只在 `127.0.0.1:4178` 提供網頁，可用 `--host`、`--port` 變更。
 - 每次啟動產生存取權杖，未授權的請求一律拒絕。
-- 網頁即時顯示目前姿勢、最近圖片、歷次紀錄，並標示圖片是否已過期。
+- 網頁即時顯示目前姿勢、最近一次四視圖與歷次紀錄，並標示四視圖是否已過期。
 - 版面、文字與窄螢幕操作由人工依 `design.md` 的「人工檢視紀錄」審查。
 
 ## Batch: pose-studio
 
 depends-on: add-pose-run-records
 
-- 衝突：與 `add-pose-run-records` 都會修改 `src/cli.ts`。後續四項都會修改本變更建立的 `src/studio/`，須依序實作。
+- 衝突：與 `add-pose-run-records` 都會修改 `src/cli.ts`。後續五項都會修改本變更建立的 `src/studio/`，須依序實作。
 
 ## Capabilities
 
