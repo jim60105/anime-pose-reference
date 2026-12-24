@@ -13,6 +13,10 @@
 - **WHEN** 一側缺有效腕點，另一側沒有與腕點位置不同的有效實測指根
 - **THEN** 仍成功輸出原通道，兩側均不產生手部檔案，成功 JSON 的 skippedHands 分側列出原因，不以估算點補足資格
 
+#### Scenario: 過大裁切
+- **WHEN** 某側裁切後任一邊超過 1024 像素
+- **THEN** skippedHands 對該側回報 too-large，略過該對檔案，另一側獨立處理
+
 #### Scenario: 選項隔離
 - **WHEN** 固定輸入，比對啟用與省略 `--hand-detail` 的合法正式輸出
 - **THEN** 六張原圖像素與 keypoints.json 相同，省略時維持原有行為，成功 JSON 的 files 只列本次寫出的檔名
