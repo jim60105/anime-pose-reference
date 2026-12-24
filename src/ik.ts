@@ -2,7 +2,7 @@ import { Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import type { Bone, Pose, Vec } from './pose.js';
 
 const eps = 1e-8;
-const chains = {
+export const chains = {
   leftWrist: ['leftUpperArm', 'leftLowerArm', 'leftHand'],
   rightWrist: ['rightUpperArm', 'rightLowerArm', 'rightHand'],
   leftAnkle: ['leftUpperLeg', 'leftLowerLeg', 'leftFoot'],

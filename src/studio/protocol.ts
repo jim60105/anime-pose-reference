@@ -23,3 +23,12 @@ export type StudioState = {
   current: Current | null;
   error: string | null;
 };
+/** Body of POST /save and POST /preview; `bones` holds complete three-axis angles. */
+export type EditRequest = { runId: string; version: string; bones: Pose['bones'] };
+export type SaveReply = {
+  path: string; // absolute path of the file written, a new file for built-in poses
+  previewError: string | null; // set when the save succeeded but the re-shoot or its record failed
+  state: StudioState;
+};
+export type ConflictReply = { error: string; current: Current }; // 409: the file changed meanwhile
+export type ErrorReply = { error: string };
