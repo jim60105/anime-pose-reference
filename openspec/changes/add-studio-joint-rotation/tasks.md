@@ -13,9 +13,9 @@
 ## 3. 歷程與更新
 
 - [x] 3.1 加入復原、重做、放棄、快速鍵、離開確認與 `settle()`。測試調整期間改寫姿勢檔時畫面不變並出現 `pending`，復原後立即顯示新內容，沒有調整時直接套用，復原後對相同內容重新執行 `preview` 仍可重做，拖曳中收到的更新在放開後才處理。重跑 1.2 的命令，全部通過。
-- [ ] 3.2 更新 `README.md` 的操作說明，註明此階段尚無法儲存，並更新 `AGENTS.md`。逐條照 README 操作一次，結果與說明相符。
+- [x] 3.2 更新 `README.md` 的操作說明，註明此階段尚無法儲存，並更新 `AGENTS.md`。逐條照 README 操作一次，結果與說明相符。
 
 ## 4. 整合
 
-- [ ] 4.1 執行 `npm test` 與 `npx openspec validate add-studio-joint-rotation --strict`，結束狀態皆為 0。
-- [ ] 4.2 以內建人偶與一個本機 VRM 手動操作，依「人工檢視紀錄」填寫 `out/studio-review.md`，不提交本機產物。
+- [x] 4.1 執行 `npm test` 與 `npx openspec validate add-studio-joint-rotation --strict`，結束狀態皆為 0。
+- [x] 4.2 以內建人偶與一個本機 VRM 手動操作，依「人工檢視紀錄」填寫 `out/studio-review.md`，不提交本機產物。
