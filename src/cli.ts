@@ -164,6 +164,25 @@ for (const mode of ['preview', 'render'] as const) {
       });
     });
 }
+cli
+  .command('studio')
+  .description('在瀏覽器查看 AI 正在操作的姿勢')
+  .option('--host <host>', '監聽位址', '127.0.0.1')
+  .option('--port <port>', '連接埠，0 表示自動選擇', '4178')
+  .action(async ({ host, port }: { host: string; port: string }) => {
+    if (!host.trim()) throw Error('--host 不可為空字串');
+    if (!/^\d+$/.test(port) || +port > 65535) throw Error('--port 必須為 0 到 65535 的整數');
+    const { startStudio } = await import('./studio/server.js');
+    const studio = await startStudio({ host, port: +port });
+    // Registered before printing so a caller that signals right after reading the URL still gets a clean exit.
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void studio.close());
+    if (!['127.0.0.1', 'localhost', '::1'].includes(host))
+      console.error(
+        `警告：--host ${host} 讓其他電腦也能連線，但連線未加密，同網段可能竊聽權杖。` +
+          `請只在可信網路使用，或改走 SSH 通道：ssh -L ${studio.port}:127.0.0.1:${studio.port} 主機`,
+      );
+    print({ host: studio.host, port: studio.port, urls: studio.urls });
+  });
 cli.parseAsync().catch((error) => {
   console.error(error.message);
   process.exitCode = 1;
