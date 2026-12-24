@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: 試姿輸出
-preview SHALL 僅產生 debug_sheet.png 與 report.json。
+preview SHALL 在輸出目錄僅產生 debug_sheet.png 與 report.json。
 
 #### Scenario: 構圖檢查
 - **WHEN** 主相機裁切人物
