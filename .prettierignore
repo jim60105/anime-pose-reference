@@ -1,0 +1,5 @@
+models/
+schemas/
+dist/
+out/
+openspec/

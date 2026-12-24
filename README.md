@@ -1,0 +1,93 @@
+# anime-pose-reference
+
+以 JSON 調整 VRM 姿勢，先看四視圖，再輸出同一相機的繪圖參考圖。Linux 無頭 CLI，採用方案 A，透過 TypeScript、Zod 4、Three.js、@pixiv/three-vrm 與 Playwright Chromium 實作。附可重建的 [Studio 關節人偶](models/README.md)，可直接離線試姿。
+
+[揮手輸出範例](examples/wave-casual/) · [本機交接](HANDOFF.md) · [修姿流程](SKILL.md) · [OpenSpec](openspec/specs/) · [JSON Schema](schemas/pose.v1.schema.json)
+
+| 彩圖 | 深度 | 法線 | 剪影 | 骨架 | 部位 |
+| --- | --- | --- | --- | --- | --- |
+| ![彩圖](examples/wave-casual/color.png) | ![深度](examples/wave-casual/depth.png) | ![法線](examples/wave-casual/normal.png) | ![剪影](examples/wave-casual/silhouette.png) | ![骨架](examples/wave-casual/openpose.png) | ![部位](examples/wave-casual/part_id.png) |
+
+## 安裝與第一張圖
+
+使用 Node.js 24 以上與 npm。在專案根目錄執行以下命令。已有系統 Chromium 的 Linux 可略過瀏覽器下載，或設定 `ANIME_POSE_CHROMIUM` 為可執行檔完整路徑。
+
+```bash
+npm ci
+npx playwright install chromium
+npm run build
+node dist/cli.js doctor
+node dist/cli.js preview wave-casual
+node dist/cli.js render wave-casual
+```
+
+預覽在 `out/preview/`，正式輸出在 `out/render/`。也可以用 `npm run pose -- preview wave-casual`。若想使用 `anime-pose` 指令，建置後執行 `npm link`。首次安裝需要網路，執行時模型須為可信、內嵌資源的本機二進位 VRM。瀏覽器使用 Playwright 攔截的虛擬來源讀取本機資料，拒絕其他 HTTP 請求。
+
+## 試姿與批次操作
+
+一次出圖可直接執行指令。多輪調整時，先在另一個終端啟動 `node dist/cli.js worker --idle 300`，看到 JSON 後再執行下列命令。相同專案與 TMPDIR 下的 CLI 自動透過僅供該使用者存取的 Unix socket 連線。worker 逐件處理請求，重用瀏覽器，每次都以隔離頁面重載模型。預設閒置 180 秒退出，Ctrl+C 可停止。
+
+```bash
+node dist/cli.js list
+node dist/cli.js validate seated
+node dist/cli.js mirror wave-casual -o out/left.json
+node dist/cli.js preview out/left.json --out out/check
+node dist/cli.js render out/left.json --style mannequin --out out/left
+```
+
+預設使用內建人偶。可用 `--model /path/to/avatar.vrm` 或環境變數 `ANIME_POSE_MODEL` 切換模型。CLI 回傳 JSON，失敗時寫入 stderr 並傳回非零狀態。輸出目錄內同名檔案會被取代，其他檔案保留。
+
+## 自訂姿勢
+
+將下例存成根目錄的 `draft.json`，以 `node dist/cli.js validate draft.json` 檢查。以同一套 Zod 定義推導 TypeScript 型別並生成 Draft 2020-12。編輯器可驗證文件結構，繼承鏈和相機位置由 CLI 另行檢查。
+
+```json
+{
+  "$schema": "./schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "greeting",
+  "extends": "wave-casual",
+  "handPreset": { "right": "peace" },
+  "bones": { "head": [-4, -5, -8], "rightIndexDistal": [0, 0, 3] },
+  "camera": { "resolution": [1024, 1366] }
+}
+```
+
+- `extends` 優先解析相對於當前 JSON 的檔案，再找內建 ID。最多 32 層。按骨名、手側和相機欄位合併，向量整組取代。明確的指骨角度優先於手勢。完整範例見 [站姿](poses/standing-neutral.json)。
+- 姿勢採 T 姿勢局部 XYZ 角度，內部轉四元數。+Y 向上，+Z 向前，角色左方為 +X。hipsOffset 以公尺指定全身位移。grounding 預設 auto，依變形後的最低頂點貼地。若需保留垂直位移，使用 none。
+- 相機以 position、target、focalLengthMm 和 resolution 定義。Three.js 使用 35 mm filmGauge，長邊為 35 mm。rollDeg 預設為零。寬高各限 32 至 4096 px。
+- validate、preview、render 支援 `--limits limits.json` 和 `--clamp`。例如 `{"leftLowerLeg":{"x":[0,120]}}` 取代該骨的限制。預設只警告。限制是角度啟發式檢查，無法保證手腳接觸或避免穿模。mirror 匯出展開繼承的姿勢，保留原相機。
+
+## 產物
+
+| 指令 | 檔案 | 用途 |
+| --- | --- | --- |
+| preview | debug_sheet.png | 主視、正面、角色右側、45° 俯視與左右辨色 |
+| preview | report.json | 世界關節座標、深度區間、邊界、缺骨、角度警告與裁切。framing 為投影外框在畫面內的寬、高和面積比例 |
+| render | color.png | 三點打光，vrm 保留材質，mannequin 為灰模 |
+| render | silhouette.png | 不透明純黑背景與純白前景 |
+| render | depth.png | 相機空間線性距離，變形頂點最近 255、最遠約 38、背景 0。被遮擋的極值可能不出現在成圖 |
+| render | normal.png | 視角 XYZ 編碼至 RGB，+Z 向相機。預設綠色向上，--normal-y down 可翻轉 |
+| render | openpose.png、keypoints.json | OpenPose BODY_18 與左右手各 21 點。每點為 x、y 像素與有效旗標。遮擋不移除關節，缺失點標 0。估計的臉部點和指尖列於 estimated |
+| render | part_id.png | 依最大蒙皮權重分區，每個三角面採固定色，色表見 keypoints.json 的 palette |
+
+資料通道不做色調映射或抗鋸齒。透明混合材質以 alpha 門檻近似，MToon 外框只保留在原材質彩圖。半透明髮絲和輪廓邊緣可能與彩圖略有差異。
+
+## 姿勢庫
+
+| 站姿 | 坐姿 | 回頭 | 揮手 | 叉腰 |
+| --- | --- | --- | --- | --- |
+| [![站姿](previews/standing-neutral.png)](poses/standing-neutral.json) | [![坐姿](previews/seated.png)](poses/seated.json) | [![回頭](previews/look-back.png)](poses/look-back.json) | [![揮手](previews/wave-casual.png)](poses/wave-casual.json) | [![叉腰](previews/hands-on-hips.png)](poses/hands-on-hips.json) |
+
+## 開發與規格
+
+```bash
+npm test
+npm run gallery
+npm run spec
+npx openspec list --specs
+```
+
+`npm test` 會重新建置程式、Schema 和測試人偶，執行單元及無頭整合測試，再做 OpenSpec 嚴格檢查。只測輸入時可在建置後執行 `node --test test/pose.test.mjs`。未指定自訂模型的 gallery 會重建上表的預覽。
+
+目前行為由 [pose-contract](openspec/specs/pose-contract/spec.md)、[headless-runtime](openspec/specs/headless-runtime/spec.md)、[reference-output](openspec/specs/reference-output/spec.md) 管理。新增功能時執行 `npx openspec new change <name>`，依照 `npx openspec status --change <name>` 建立提案、設計、差異規格及工作清單。完成後執行 `npm test` 與 `npx openspec archive <name>`，再跑一次 `npm run spec`。

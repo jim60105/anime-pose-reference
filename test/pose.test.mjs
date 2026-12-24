@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { loadPose, schema, check, list, mirror, expand } from '../dist/pose.js';
+const dir = mkdtempSync(join(tmpdir(), 'poses-'));
+const save = (name, params) => {
+  const path = join(dir, name + '.json');
+  writeFileSync(
+    path,
+    JSON.stringify({ schemaVersion: '1.0', id: name, extends: 'standing-neutral', ...params }),
+  );
+  return path;
+};
+test('library, generated schema and versions', () => {
+  assert.equal(list().length, 5);
+  for (const { id } of list()) assert.deepEqual(check(loadPose(id)).warnings, []);
+  assert.deepEqual(JSON.parse(readFileSync('schemas/pose.v1.schema.json')), schema());
+  assert.match(schema().$schema, /2020-12/);
+});
+test('relative inheritance, presets, override and limits', () => {
+  save('base', { camera: { focalLengthMm: 64 }, bones: { leftLowerLeg: [160, 0, 0] } });
+  const p = loadPose(
+    save('child', {
+      extends: 'base.json',
+      handPreset: { right: 'fist' },
+      bones: { rightIndexDistal: [1, 2, 3] },
+    }),
+  );
+  assert.equal(p.camera.focalLengthMm, 64);
+  assert.deepEqual(p.camera.resolution, [768, 1024]);
+  assert.deepEqual(expand(p).rightIndexDistal, [1, 2, 3]);
+  assert.equal(expand(p).rightRingDistal[2], 60);
+  assert.equal(check(p).warnings[0].value, 160);
+  assert.equal(check(p, true).pose.bones.leftLowerLeg[0], 135);
+  assert.equal(p.bones.leftLowerLeg[0], 160);
+  const custom = join(dir, 'limits.json');
+  writeFileSync(custom, '{"leftLowerLeg":{"x":[0,100]}}');
+  assert.equal(check(p, true, custom).pose.bones.leftLowerLeg[0], 100);
+});
+test('reject malformed input and cycles', () => {
+  for (const spec of [
+    { camera: { resolution: [0, 24] } },
+    { camera: { position: [0, 0, 0], target: [0, 0, 0] } },
+    { bones: { leftElbow: [0, 0, 0] } },
+    { bones: { hips: [1, 2] } },
+    { eulerOrder: 'YXZ' },
+    { handPreset: { right: 'bad' } },
+    { schemaVersion: '2.0' },
+    { oops: 1 },
+    { extends: undefined },
+  ]) {
+    assert.throws(() => loadPose(save('bad', spec)));
+  }
+  save('a', { extends: 'b.json' });
+  assert.throws(() => loadPose(save('b', { extends: 'a.json' })), /循環/);
+});
+test('mirroring swaps hands and roundtrips even beyond 90 degrees', () => {
+  const p = loadPose('wave-casual');
+  p.hipsOffset = [1, 2, 3];
+  p.bones.hips = [10, 136, 0];
+  const flip = mirror(p);
+  assert.match(flip.description, /左右鏡像/);
+  assert.deepEqual(flip.hipsOffset, [-1, 2, 3]);
+  assert.deepEqual(flip.bones.leftUpperArm, [-8, -18, -34]);
+  assert.equal(flip.handPreset.left, 'open');
+  assert.equal(JSON.stringify(mirror(flip).bones), JSON.stringify(p.bones));
+});

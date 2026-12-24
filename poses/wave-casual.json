@@ -1,0 +1,16 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "wave-casual",
+  "extends": "standing-neutral",
+  "description": "右手張掌招呼，檢查指節、手腕與臉部間距。",
+  "handPreset": { "right": "open" },
+  "bones": {
+    "spine": [0, 5, 4],
+    "head": [-4, -10, -10],
+    "rightUpperArm": [-8, 18, 34],
+    "rightLowerArm": [0, 5, -118],
+    "rightHand": [-80, 0, -18]
+  },
+  "camera": { "position": [0.42, 1.15, 4.35] }
+}

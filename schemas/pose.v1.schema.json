@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string"
+    },
+    "extends": {
+      "description": "相對 JSON 路徑或姿勢庫 ID",
+      "type": "string",
+      "minLength": 1
+    },
+    "eulerOrder": {
+      "type": "string",
+      "const": "XYZ"
+    },
+    "grounding": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "none"
+      ]
+    },
+    "hipsOffset": {
+      "description": "世界位移 (m)，auto 會重算高度",
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "items": false,
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "handPreset": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "string",
+          "enum": [
+            "relaxed",
+            "open",
+            "fist",
+            "peace",
+            "point"
+          ]
+        },
+        "right": {
+          "type": "string",
+          "enum": [
+            "relaxed",
+            "open",
+            "fist",
+            "peace",
+            "point"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "bones": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "hips",
+          "spine",
+          "chest",
+          "upperChest",
+          "neck",
+          "head",
+          "leftEye",
+          "rightEye",
+          "jaw",
+          "leftUpperLeg",
+          "leftLowerLeg",
+          "leftFoot",
+          "leftToes",
+          "rightUpperLeg",
+          "rightLowerLeg",
+          "rightFoot",
+          "rightToes",
+          "leftShoulder",
+          "leftUpperArm",
+          "leftLowerArm",
+          "leftHand",
+          "rightShoulder",
+          "rightUpperArm",
+          "rightLowerArm",
+          "rightHand",
+          "leftThumbMetacarpal",
+          "leftThumbProximal",
+          "leftThumbDistal",
+          "leftIndexProximal",
+          "leftIndexIntermediate",
+          "leftIndexDistal",
+          "leftMiddleProximal",
+          "leftMiddleIntermediate",
+          "leftMiddleDistal",
+          "leftRingProximal",
+          "leftRingIntermediate",
+          "leftRingDistal",
+          "leftLittleProximal",
+          "leftLittleIntermediate",
+          "leftLittleDistal",
+          "rightThumbMetacarpal",
+          "rightThumbProximal",
+          "rightThumbDistal",
+          "rightIndexProximal",
+          "rightIndexIntermediate",
+          "rightIndexDistal",
+          "rightMiddleProximal",
+          "rightMiddleIntermediate",
+          "rightMiddleDistal",
+          "rightRingProximal",
+          "rightRingIntermediate",
+          "rightRingDistal",
+          "rightLittleProximal",
+          "rightLittleIntermediate",
+          "rightLittleDistal"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "items": false,
+        "minItems": 3,
+        "maxItems": 3,
+        "description": "局部 XYZ 旋轉 (°)"
+      }
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "相機世界座標 (m)"
+        },
+        "target": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "注視點 (m)"
+        },
+        "focalLengthMm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "35mm 等效焦距 (mm)"
+        },
+        "rollDeg": {
+          "description": "繞相機局部 Z 軸旋轉 (°)",
+          "type": "number"
+        },
+        "resolution": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 32,
+              "maximum": 4096
+            },
+            {
+              "type": "integer",
+              "minimum": 32,
+              "maximum": 4096
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[寬, 高] px"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id"
+  ],
+  "additionalProperties": false,
+  "title": "Anime Pose 1.0",
+  "anyOf": [
+    {
+      "required": [
+        "extends"
+      ]
+    },
+    {
+      "required": [
+        "camera"
+      ],
+      "properties": {
+        "camera": {
+          "required": [
+            "position",
+            "target",
+            "focalLengthMm",
+            "resolution"
+          ]
+        }
+      }
+    }
+  ]
+}

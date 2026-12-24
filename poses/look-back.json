@@ -1,0 +1,17 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "look-back",
+  "extends": "standing-neutral",
+  "description": "背側回眸，檢視肩線和頸部扭轉。",
+  "bones": {
+    "hips": [-2, 136, 0],
+    "spine": [0, -24, -4],
+    "chest": [0, -20, 0],
+    "neck": [0, -17, 0],
+    "head": [4, -54, -4],
+    "rightUpperLeg": [-12, 0, -5],
+    "rightLowerLeg": [18, 0, 0]
+  },
+  "camera": { "position": [-0.38, 1.32, 4.2] }
+}

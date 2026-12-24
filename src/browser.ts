@@ -1,0 +1,145 @@
+import type { Job, Output } from './backend.js';
+declare global {
+  interface Window {
+    renderPose: (params: Omit<Job, 'model'>) => Promise<Output>;
+  }
+}
+import * as T from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils, type VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import { assignParts, material, palette, type Pass } from './materials.js';
+import { project, png, type Joints } from './projection.js';
+import { sheet } from './sheet.js';
+import type { Bone, Vec } from './pose.js';
+
+window.renderPose = async ({ pose, mode, style, warnings, normalY }) => {
+  const loader = new GLTFLoader().register((p) => new VRMLoaderPlugin(p));
+  const gltf = await loader.loadAsync('/avatar.vrm');
+  const vrm: VRM = gltf.userData.vrm;
+  if (!vrm?.humanoid) throw Error('需要 VRM 1.0 或 0.x 人形模型');
+  VRMUtils.rotateVRM0(vrm);
+  const scene = new T.Scene();
+  scene.add(vrm.scene, new T.HemisphereLight(0xfffaff, 0xd5dbe2, 1.25));
+  for (const [x, y, z, power] of [
+    [3, 5, 4, 2.1],
+    [-4, 2, 2, 0.9],
+    [1, 4, -4, 2.3],
+  ]) {
+    const light = new T.DirectionalLight(0xffffff, power);
+    light.position.set(x, y, z);
+    scene.add(light);
+  }
+  const missingBones: string[] = [];
+  for (const [name, angles] of Object.entries(pose.bones)) {
+    const node = vrm.humanoid.getNormalizedBoneNode(name as Bone);
+    if (!node) {
+      missingBones.push(name);
+      continue;
+    }
+    const [x, y, z] = angles.map(T.MathUtils.degToRad);
+    const q = new T.Quaternion().setFromEuler(new T.Euler(x, y, z, pose.eulerOrder));
+    if (vrm.meta.metaVersion === '0') {
+      q.x *= -1;
+      q.z *= -1;
+    }
+    node.quaternion.copy(q);
+  }
+  vrm.scene.position.add(new T.Vector3(...pose.hipsOffset));
+  vrm.update(0);
+  scene.updateMatrixWorld(true);
+  const meshes = new Map<T.Mesh, T.Material | T.Material[]>();
+  vrm.scene.traverseVisible((node) => {
+    if (node instanceof T.Mesh) {
+      node.frustumCulled = false;
+      meshes.set(node, node.material);
+      if (node instanceof T.SkinnedMesh) node.skeleton.update();
+      assignParts(node, vrm);
+    }
+  });
+  const box = new T.Box3().setFromObject(vrm.scene, true);
+  if (box.isEmpty()) throw Error('模型沒有幾何資料');
+  if (pose.grounding === 'auto') {
+    vrm.scene.position.y -= box.min.y;
+    box.translate(new T.Vector3(0, -box.min.y, 0));
+    scene.updateMatrixWorld(true);
+  }
+  const joints: Joints = {};
+  for (const name of Object.values(VRMHumanBoneName)) {
+    const node = vrm.humanoid.getRawBoneNode(name);
+    if (node) joints[name] = node.getWorldPosition(new T.Vector3()).toArray() as Vec;
+  }
+  const head = vrm.humanoid.getRawBoneNode('head')!;
+  const {
+    position,
+    target,
+    resolution: [w, h],
+    focalLengthMm,
+    rollDeg,
+  } = pose.camera;
+  const cam = new T.PerspectiveCamera(45, w / h, 0.01, 1000);
+  cam.setFocalLength(focalLengthMm);
+  cam.position.set(...position);
+  cam.lookAt(...target);
+  cam.rotateZ(T.MathUtils.degToRad(rollDeg ?? 0));
+  cam.updateMatrixWorld();
+  const point = new T.Vector3();
+  const screen = new T.Box3();
+  let min = Infinity,
+    max = -Infinity;
+  for (const mesh of meshes.keys()) {
+    const matrix = new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld);
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, point).applyMatrix4(matrix);
+      min = Math.min(min, -point.z);
+      max = Math.max(max, -point.z);
+      screen.expandByPoint(point.applyMatrix4(cam.projectionMatrix));
+    }
+  }
+  const lo = screen.min,
+    hi = screen.max;
+  const clipped =
+    lo.x < -1 || lo.y < -1 || lo.z < -1 || hi.x > 1 || hi.y > 1 || hi.z > 1 || min < cam.near;
+  const ratio = (a: number, b: number) => Math.max(0, Math.min(1, b) - Math.max(-1, a)) / 2;
+  const framing = {
+    clipped,
+    width: ratio(lo.x, hi.x),
+    height: ratio(lo.y, hi.y),
+    bboxFraction: ratio(lo.x, hi.x) * ratio(lo.y, hi.y),
+  };
+  const r = new T.WebGLRenderer({ antialias: mode === 'preview', preserveDrawingBuffer: true });
+  function setPass(pass: Pass) {
+    for (const [mesh, original] of meshes) {
+      const make = (m: T.Material) => material(m, pass, min, max, normalY);
+      mesh.material = Array.isArray(original) ? original.map(make) : make(original);
+    }
+  }
+  const images: Output['images'] = {};
+  const info = {
+    id: pose.id,
+    model: vrm.meta.metaVersion === '0' ? vrm.meta.title : vrm.meta.name,
+    vrmVersion: vrm.meta.metaVersion,
+    camera: pose.camera,
+    framing,
+    depthRangeM: [min, max],
+    boundsM: { min: box.min.toArray(), max: box.max.toArray() },
+    joints,
+    missingBones,
+    warnings,
+  };
+  if (mode === 'preview') {
+    setPass('debug');
+    images.debug_sheet = sheet(r, scene, cam, box, pose);
+    return { images, metadata: info };
+  }
+  r.setSize(w, h, false);
+  for (const pass of ['color', 'silhouette', 'depth', 'normal', 'part_id'] as const) {
+    setPass(pass === 'color' && style === 'mannequin' ? 'mannequin' : pass);
+    r.setClearColor(pass === 'color' ? 0xf3f5f6 : 0);
+    r.render(scene, cam);
+    images[pass] = png(r.domElement);
+  }
+  const skeleton = project(joints, head.getWorldQuaternion(new T.Quaternion()).toArray(), cam, w, h);
+  images.openpose = skeleton.image;
+  if (r.getContext().isContextLost()) throw Error('WebGL context lost');
+  return { images, metadata: { ...info, ...skeleton.data, normalY, palette } };
+};

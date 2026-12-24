@@ -1,0 +1,192 @@
+import { z } from 'zod';
+import { Euler, Quaternion, MathUtils } from 'three';
+import { VRMHumanBoneName } from '@pixiv/three-vrm';
+import { readFileSync, realpathSync, existsSync, readdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+export const root = resolve(import.meta.dirname, '..');
+const library = resolve(root, 'poses');
+const vec = z.tuple([z.number(), z.number(), z.number()]);
+const preset = z.enum(['relaxed', 'open', 'fist', 'peace', 'point']);
+const pixels = z.int().min(32).max(4096);
+const camera = z.strictObject({
+  position: vec.describe('相機世界座標 (m)'),
+  target: vec.describe('注視點 (m)'),
+  focalLengthMm: z.number().min(1).max(1000).describe('35mm 等效焦距 (mm)'),
+  rollDeg: z.number().optional().describe('繞相機局部 Z 軸旋轉 (°)'),
+  resolution: z.tuple([pixels, pixels]).describe('[寬, 高] px'),
+});
+const names = z.enum(VRMHumanBoneName);
+const bones = z.partialRecord(names, vec.describe('局部 XYZ 旋轉 (°)'));
+export const documentSchema = z
+  .strictObject({
+    $schema: z.string().optional(),
+    schemaVersion: z.literal('1.0'),
+    id: z.string().trim().min(1).max(100),
+    description: z.string().optional(),
+    extends: z.string().min(1).optional().describe('相對 JSON 路徑或姿勢庫 ID'),
+    eulerOrder: z.literal('XYZ').optional(),
+    grounding: z.enum(['auto', 'none']).optional(),
+    hipsOffset: vec.optional().describe('世界位移 (m)，auto 會重算高度'),
+    handPreset: z.strictObject({ left: preset.optional(), right: preset.optional() }).optional(),
+    bones: bones.optional(),
+    camera: camera.partial().optional(),
+  })
+  .refine((v) => !!v.extends || camera.safeParse(v.camera).success, {
+    message: '未繼承時需要完整相機',
+    path: ['camera'],
+  });
+const complete = documentSchema
+  .safeExtend({
+    camera,
+    bones,
+    hipsOffset: vec,
+    grounding: z.enum(['auto', 'none']),
+    eulerOrder: z.literal('XYZ'),
+  })
+  .refine((p) => p.camera.position.some((n, i) => n !== p.camera.target[i]), {
+    message: '相機位置與注視點不可相同',
+    path: ['camera'],
+  });
+export type Pose = z.infer<typeof complete>;
+type Document = z.infer<typeof documentSchema>;
+export type Vec = z.infer<typeof vec>;
+export type Bone = z.infer<typeof names>;
+export const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
+export function schema() {
+  const s = z.toJSONSchema(documentSchema, { target: 'draft-2020-12', io: 'input' });
+  return {
+    ...s,
+    title: 'Anime Pose 1.0',
+    anyOf: [
+      { required: ['extends'] },
+      {
+        required: ['camera'],
+        properties: { camera: { required: ['position', 'target', 'focalLengthMm', 'resolution'] } },
+      },
+    ],
+  };
+}
+export function list() {
+  return readdirSync(library)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => {
+      const { id, description } = loadPose(resolve(library, f));
+      return { id, description };
+    });
+}
+function readPose(file: string, dir: string, seen: Set<string>): Document {
+  const local = resolve(dir, file);
+  const path = realpathSync(
+    existsSync(local) ? local : /^[\w-]+$/.test(file) ? resolve(library, file + '.json') : local,
+  );
+  if (seen.has(path) || seen.size >= 32) throw Error('循環繼承或超過 32 層 ' + path);
+  seen.add(path);
+  const child = documentSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+  if (!child.extends) return child;
+  const base = readPose(child.extends, dirname(path), seen);
+  return {
+    ...base,
+    ...child,
+    extends: undefined,
+    bones: { ...base.bones, ...child.bones },
+    camera: { ...base.camera, ...child.camera },
+    handPreset: { ...base.handPreset, ...child.handPreset },
+  };
+}
+export function loadPose(file: string): Pose {
+  return complete.parse({
+    eulerOrder: 'XYZ',
+    grounding: 'auto',
+    hipsOffset: [0, 0, 0],
+    bones: {},
+    ...readPose(file, process.cwd(), new Set()),
+  });
+}
+export function mirror(p: Pose): Pose {
+  const bones: Pose['bones'] = {};
+  for (const [key, angles] of Object.entries(p.bones)) {
+    const name = key.replace(/^(left|right)/, (s) => (s === 'left' ? 'right' : 'left')) as Bone;
+    const q = new Quaternion().setFromEuler(
+      new Euler(...(angles.map(MathUtils.degToRad) as Vec), 'XYZ'),
+    );
+    // M R M, M = diag(-1,1,1). Retain the input Euler branch for joint limits.
+    const reflected = new Quaternion(q.x, -q.y, -q.z, q.w);
+    const expected: Vec = [angles[0], -angles[1], -angles[2]];
+    const e = new Euler().setFromQuaternion(reflected, 'XYZ');
+    const canonical = [e.x, e.y, e.z].map((a) => +MathUtils.radToDeg(a).toFixed(9)) as Vec;
+    bones[name] = canonical.every((v, i) => Math.abs(v - expected[i]) < 1e-7) ? canonical : expected;
+  }
+  return {
+    ...p,
+    $schema: undefined,
+    id: p.id.slice(0, 93) + '-mirror',
+    description: '姿勢 ' + p.id + ' 的左右鏡像。',
+    bones,
+    hipsOffset: [-p.hipsOffset[0], p.hipsOffset[1], p.hipsOffset[2]],
+    handPreset: { left: p.handPreset?.right, right: p.handPreset?.left },
+  };
+}
+export function expand(p: Pose) {
+  const result: Pose['bones'] = {};
+  for (const side of ['left', 'right'] as const) {
+    const style = p.handPreset?.[side];
+    if (!style) continue;
+    const sign = side === 'left' ? 1 : -1;
+    for (const [i, finger] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()) {
+      const straight =
+        style === 'open' ||
+        (style === 'point' && i === 1) ||
+        (style === 'peace' && (i === 1 || i === 2));
+      const curl = straight ? [0, 0, 0] : style === 'relaxed' ? [12, 18, 9] : [68, 86, 60];
+      const joints =
+        i === 0 ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
+      joints.forEach((joint, j) => {
+        const spread = j === 0 ? (style === 'peace' && i === 2 ? 12 : [-28, -10, -2, 6, 14][i]) : 0;
+        result[(side + finger + joint) as Bone] = [
+          0,
+          sign * (spread + (i === 0 ? curl[j] * 0.55 : 0)),
+          -sign * curl[j] * (i === 0 ? 0.45 : 1),
+        ];
+      });
+    }
+  }
+  return { ...result, ...p.bones };
+}
+const range = z.tuple([z.number(), z.number()]).refine(([lo, hi]) => lo <= hi);
+const limitsSchema = z.partialRecord(
+  names,
+  z.strictObject({ x: range.optional(), y: range.optional(), z: range.optional() }),
+);
+type Limits = z.infer<typeof limitsSchema>;
+const defaults: Limits = {
+  spine: { x: [-35, 60], y: [-30, 30], z: [-35, 35] },
+  head: { x: [-60, 65], y: [-85, 85], z: [-50, 50] },
+};
+for (const s of ['left', 'right'] as const) {
+  defaults[`${s}LowerLeg`] = { x: [0, 135], y: [-15, 15], z: [-10, 10] };
+  defaults[`${s}UpperLeg`] = { x: [-120, 20], y: [-55, 55], z: [-65, 65] };
+  defaults[`${s}LowerArm`] = { y: s === 'left' ? [-150, 5] : [-5, 150], z: [-150, 150], x: [-95, 95] };
+  defaults[`${s}Hand`] = { x: [-95, 95], y: [-80, 80], z: [-85, 85] };
+}
+export function check(p: Pose, clamp = false, limitsFile?: string) {
+  const pose = structuredClone(p);
+  const limits = {
+    ...defaults,
+    ...(limitsFile ? limitsSchema.parse(JSON.parse(readFileSync(limitsFile, 'utf8'))) : {}),
+  };
+  const warnings = [];
+  for (const [bone, angles] of Object.entries(pose.bones)) {
+    for (const [i, axis] of (['x', 'y', 'z'] as const).entries()) {
+      const bounds = limits[bone as Bone]?.[axis];
+      if (!bounds) continue;
+      const value = angles[i],
+        safe = MathUtils.clamp(value, ...bounds);
+      if (value !== safe) {
+        warnings.push({ bone, axis, value, bounds, clamped: clamp });
+        if (clamp) angles[i] = safe;
+      }
+    }
+  }
+  return { pose, warnings };
+}

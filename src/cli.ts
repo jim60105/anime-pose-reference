@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+import { Command, Option } from 'commander';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve, join, dirname } from 'node:path';
+import { loadPose, mirror, list, check, expand, json, root } from './pose.js';
+import { run, serve } from './worker.js';
+
+const cli = new Command().name('anime-pose').description('VRM 無頭姿勢參考工具 · A').version('0.1.0');
+const print = (v: unknown) => process.stdout.write(json(v));
+cli
+  .command('list')
+  .description('列出姿勢庫')
+  .action(() => {
+    print(list());
+  });
+cli
+  .command('doctor')
+  .description('檢查 WebGL2 與實際驅動')
+  .action(async () => {
+    print((await run()).info);
+  });
+cli
+  .command('worker')
+  .description('啟動常駐瀏覽器')
+  .option('--idle <seconds>', '閒置回收秒數', '180')
+  .action(({ idle }) => {
+    if (!Number.isInteger(+idle) || +idle < 1 || +idle > 86400) throw Error('--idle 必須為 1 到 86400');
+    return serve(+idle);
+  });
+cli
+  .command('mirror <pose>')
+  .description('鏡像姿勢為獨立 JSON')
+  .option('-o, --out <file>')
+  .action((file, { out }) => {
+    const result = mirror(loadPose(file));
+    if (out) {
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, json(result));
+    } else print(result);
+  });
+function input(cmd: string) {
+  return cli
+    .command(cmd + ' <pose>')
+    .option('--clamp', '截斷超限角度')
+    .option('--limits <file>', '自訂各關節範圍');
+}
+input('validate')
+  .description('離線檢查與解析 JSON')
+  .action((file, opt) => {
+    print(check(loadPose(file), opt.clamp, opt.limits));
+  });
+for (const mode of ['preview', 'render'] as const) {
+  input(mode)
+    .description(mode === 'preview' ? '產生四視圖與報告' : '輸出六通道與關節座標')
+    .option(
+      '-m, --model <file>',
+      '本機 VRM',
+      process.env.ANIME_POSE_MODEL ?? join(root, 'models/studio.vrm'),
+    )
+    .option('-o, --out <dir>', '輸出目錄', 'out/' + mode)
+    .addOption(new Option('--style <style>').choices(['vrm', 'mannequin']).default('vrm'))
+    .addOption(new Option('--normal-y <direction>').choices(['up', 'down']).default('up'))
+    .action(async (file, opt) => {
+      const { pose, warnings } = check(loadPose(file), opt.clamp, opt.limits);
+      const { output, info } = await run({
+        mode,
+        model: resolve(opt.model),
+        pose: { ...pose, bones: expand(pose) },
+        warnings,
+        style: opt.style,
+        normalY: opt.normalY,
+      });
+      if (!output) throw Error('缺少渲染結果');
+      mkdirSync(opt.out, { recursive: true });
+      for (const [name, data] of Object.entries(output.images))
+        writeFileSync(join(opt.out, name + '.png'), Buffer.from(data, 'base64'));
+      const metadata = mode === 'preview' ? 'report.json' : 'keypoints.json';
+      writeFileSync(join(opt.out, metadata), json(output.metadata));
+      print({
+        id: pose.id,
+        dir: resolve(opt.out),
+        files: [...Object.keys(output.images).map((n) => n + '.png'), metadata],
+        warnings,
+        info,
+      });
+    });
+}
+cli.parseAsync().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

@@ -1,0 +1,35 @@
+{
+  "name": "anime-pose-reference",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "anime-pose": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc && esbuild src/browser.ts --bundle --platform=browser --outfile=dist/browser.bundle.js && node dist/generate.js && chmod +x dist/cli.js",
+    "pose": "node dist/cli.js",
+    "spec": "openspec validate --all --strict",
+    "test": "npm run build && node --test test/*.test.mjs && npm run spec",
+    "gallery": "node scripts/gallery.mjs"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.7.0",
+    "commander": "^15.1.0",
+    "playwright": "^1.66.1",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "^2.4.2",
+    "@types/node": "^24.19.5",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
+  }
+}

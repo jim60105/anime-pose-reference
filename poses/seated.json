@@ -1,0 +1,19 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "seated",
+  "extends": "standing-neutral",
+  "description": "坐姿，側前方檢視膝蓋和大腿縮短透視，未附椅子。",
+  "bones": {
+    "spine": [6, 0, 0],
+    "leftUpperLeg": [-90, 0, 5],
+    "rightUpperLeg": [-90, 0, -5],
+    "leftLowerLeg": [92, 0, 0],
+    "rightLowerLeg": [98, 0, 0],
+    "leftUpperArm": [-12, 0, -86],
+    "rightUpperArm": [-12, 0, 86],
+    "leftLowerArm": [0, -76, -17],
+    "rightLowerArm": [0, 76, 17]
+  },
+  "camera": { "position": [1.98, 1.4, 2.76], "target": [0, 0.64, 0.16] }
+}

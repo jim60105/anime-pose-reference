@@ -1,0 +1,10 @@
+schema: spec-driven
+context: |
+  使用繁體中文，保留 OpenSpec 英文結構標題與 SHALL/MUST。
+  anime-pose-reference 是 Linux 無頭 CLI，採方案 A。使用 Node 24、TypeScript、Zod 4、
+  Three.js、@pixiv/three-vrm、Playwright Chromium。姿勢契約由程式生成。
+rules:
+  specs:
+    - 說明可重現輸入、輸出、單位與失敗條件。
+  tasks:
+    - 區分可自動驗證的工作與需要本機資產的驗收。

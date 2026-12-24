@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "standing-neutral",
+  "description": "自然站姿，檢查全身比例與服裝輪廓。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": { "left": "relaxed", "right": "relaxed" },
+  "bones": {
+    "leftUpperArm": [0, 0, -79],
+    "rightUpperArm": [0, 0, 79],
+    "leftLowerArm": [0, -10, -4],
+    "rightLowerArm": [0, 10, 4],
+    "leftUpperLeg": [-3, -5, 4],
+    "rightUpperLeg": [-3, 5, -4],
+    "leftLowerLeg": [6, 0, 0],
+    "rightLowerLeg": [6, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}
