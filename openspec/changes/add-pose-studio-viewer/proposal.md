@@ -15,7 +15,7 @@
 
 depends-on: add-pose-studio-server
 
-- 衝突：與 `add-pose-studio-saving` 都會修改 `src/studio/server.ts`、`src/studio/protocol.ts`，與後兩項都會修改 `src/studio/page.ts`、`src/studio/viewport.ts`，須依序實作。
+- 衝突：與 `add-pose-studio-saving` 都會修改 `src/studio/server.ts`、`src/studio/protocol.ts`，與最後三項都會修改 `src/studio/page.ts`，與 `add-studio-joint-rotation`、`add-studio-limb-dragging` 都會修改 `src/studio/viewport.ts`，須依序實作。
 
 ## Capabilities
 
@@ -27,4 +27,4 @@ depends-on: add-pose-studio-server
 
 ## Impact
 
-新增 `src/stage.ts`、`src/studio/viewport.ts`、`test/studio-viewer.test.mjs`，修改 `src/browser.ts`、`src/studio/` 的伺服器、協定與網頁、`README.md`、`AGENTS.md`。沿用 Three.js 與 `@pixiv/three-vrm`，不新增套件。
+新增 `src/stage.ts`、`src/studio/viewport.ts`、`test/studio-viewer.test.mjs`、`test/vrm0-fixture.mjs`，修改 `src/browser.ts`、`src/studio/` 的伺服器、協定與網頁、`README.md`、`AGENTS.md`。沿用 Three.js 與 `@pixiv/three-vrm`，不新增套件。
