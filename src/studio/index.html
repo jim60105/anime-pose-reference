@@ -26,6 +26,7 @@
         </dl>
       </div>
       <p data-testid="stale" class="notice" hidden>姿勢已更新，四視圖尚未重拍</p>
+      <p data-testid="pending" class="notice" role="status" hidden>AI 已更新，完成或放棄調整後套用</p>
       <p data-testid="error" class="error" role="alert" hidden></p>
     </section>
     <div class="layout">
@@ -33,7 +34,9 @@
         <h2 class="visually-hidden">3D 姿勢</h2>
         <div class="toolbar">
           <button type="button" id="fingers" data-testid="fingers" aria-pressed="false">顯示手指</button>
-          <p class="hint">拖曳旋轉，右鍵或雙指拖曳平移，滾輪或雙指縮放</p>
+          <p class="hint">
+            點選圓點選取關節，拖曳彩色圓環旋轉。拖曳空白處環視，右鍵或雙指拖曳平移，滾輪或雙指縮放
+          </p>
         </div>
         <div id="stage" class="stage-host"></div>
         <p class="legend">
@@ -41,6 +44,35 @@
         </p>
       </main>
       <aside class="side">
+        <section class="editor" aria-labelledby="editor-heading">
+          <h2 id="editor-heading">調整關節</h2>
+          <label class="joint">
+            <span>關節</span>
+            <select id="joint" data-testid="joint-select" disabled>
+              <option value="">未選取</option>
+            </select>
+          </label>
+          <p class="angles" data-testid="angles"></p>
+          <ul class="warnings" data-testid="warnings" hidden></ul>
+          <div class="actions">
+            <button type="button" id="undo" data-testid="undo" aria-keyshortcuts="Control+Z" disabled>
+              復原
+            </button>
+            <button
+              type="button"
+              id="redo"
+              data-testid="redo"
+              aria-keyshortcuts="Control+Shift+Z"
+              disabled
+            >
+              重做
+            </button>
+            <button type="button" id="discard" data-testid="discard" disabled>放棄調整</button>
+          </div>
+          <h3>未儲存的變更</h3>
+          <ul class="edits" data-testid="edits"></ul>
+          <p class="note">調整只保留在這個網頁，目前還無法儲存，關閉或重新整理網頁就會遺失。</p>
+        </section>
         <figure class="shot">
           <figcaption>
             <span id="history-tag" class="tag" hidden>歷次紀錄</span>

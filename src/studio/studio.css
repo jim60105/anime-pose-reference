@@ -206,6 +206,11 @@ h1 {
   fill: var(--ink);
 }
 
+.markers circle.selected {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
 .stage-message {
   position: absolute;
   inset: 0;
@@ -250,6 +255,107 @@ h1 {
   display: grid;
   gap: 24px;
   min-width: 0;
+}
+
+.editor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #c9d3d4;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.editor h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.editor h3 {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.joint {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.joint select {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid #c9d3d4;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.angles {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.warnings,
+.edits {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.warnings li {
+  padding: 4px 8px;
+  border-left: 4px solid var(--right);
+  background: #fff;
+  font-weight: 600;
+}
+
+.edits li {
+  overflow-wrap: anywhere;
+}
+
+.edits .release {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.edits .none {
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions button {
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.actions button:disabled {
+  border-color: #c9d3d4;
+  color: var(--muted);
+  cursor: default;
+}
+
+.note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 
 .shot {
