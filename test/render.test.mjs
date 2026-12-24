@@ -10,13 +10,15 @@ import { PNG } from 'pngjs';
 import { chromium } from 'playwright';
 import { Vector3 } from 'three';
 
-test('preview rejects SVG without writing files', async () => {
-  const out = file('invalid-preview');
-  await assert.rejects(
-    run(process.execPath, [cli, 'preview', 'wave-casual', '--svg-reference', '-o', out], { env }),
-    (e) => e.code > 0 && e.stderr.includes('--svg-reference'),
-  );
-  assert.ok(!existsSync(out));
+test('preview rejects reference options without writing files', async () => {
+  for (const flag of ['--svg-reference', '--hand-detail']) {
+    const out = file('invalid-preview' + flag);
+    await assert.rejects(
+      run(process.execPath, [cli, 'preview', 'wave-casual', flag, '-o', out], { env }),
+      (e) => e.code > 0 && e.stderr.includes(flag),
+    );
+    assert.ok(!existsSync(out));
+  }
 });
 
 function wristPixel({ position, target, focalLengthMm, rollDeg }, wrist) {
@@ -37,9 +39,7 @@ function wristPixel({ position, target, focalLengthMm, rollDeg }, wrist) {
   return [320 + scale * (c * x + s * y), 192 - scale * (c * y - s * x)];
 }
 
-async function checkReference(page, folder) {
-  const data = meta(folder, 'keypoints');
-  const person = data.people[0];
+function expectedGeometry(person, hand) {
   const expected = new Map(),
     edges = [];
   function points(names, values) {
@@ -52,18 +52,22 @@ async function checkReference(page, folder) {
       if (expected.has(names[i - 1]) && expected.has(names[i]))
         edges.push(`edge-${names[i - 1]}-${names[i]}`);
   }
-  points(
-    'nose neck rightUpperArm rightLowerArm rightHand leftUpperArm leftLowerArm leftHand rightUpperLeg rightLowerLeg rightFoot leftUpperLeg leftLowerLeg leftFoot rightEye leftEye rightEar leftEar'.split(
-      ' ',
-    ),
-    person.pose_keypoints_2d,
-  );
-  chain('neck', 'nose');
-  for (const side of ['left', 'right']) {
+  if (!hand) {
+    points(
+      'nose neck rightUpperArm rightLowerArm rightHand leftUpperArm leftLowerArm leftHand rightUpperLeg rightLowerLeg rightFoot leftUpperLeg leftLowerLeg leftFoot rightEye leftEye rightEar leftEar'.split(
+        ' ',
+      ),
+      person.pose_keypoints_2d,
+    );
+    chain('neck', 'nose');
+    for (const side of ['left', 'right']) {
+      chain('neck', side + 'UpperArm', side + 'LowerArm', side + 'Hand');
+      chain('neck', side + 'UpperLeg', side + 'LowerLeg', side + 'Foot');
+      chain('nose', side + 'Eye', side + 'Ear');
+    }
+  }
+  for (const side of hand ? [hand] : ['left', 'right']) {
     const wrist = side + 'Hand';
-    chain('neck', side + 'UpperArm', side + 'LowerArm', wrist);
-    chain('neck', side + 'UpperLeg', side + 'LowerLeg', side + 'Foot');
-    chain('nose', side + 'Eye', side + 'Ear');
     const names = [wrist];
     for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Little']) {
       const parts = finger === 'Thumb' ? ['Metacarpal', 'Proximal'] : ['Proximal', 'Intermediate'];
@@ -72,18 +76,35 @@ async function checkReference(page, folder) {
     points(names, person[`hand_${side}_keypoints_2d`]);
     for (let i = 1; i < names.length; i += 4) chain(wrist, ...names.slice(i, i + 4));
   }
-  const result = await page.evaluate(
+  return { expected, edges };
+}
+
+async function readReference(page, folder, name) {
+  return page.evaluate(
     async ({ svg, color }) => {
       const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
       const attr = (el, ...names) => names.map((n) => parseFloat(el.getAttribute(n)));
       const dots = [...doc.querySelectorAll('#joints circle')].map((el) => [
         el.id,
-        ...attr(el, 'cx', 'cy'),
+        ...attr(el, 'cx', 'cy', 'r'),
+        el.dataset.estimated === 'true',
       ]);
       const lines = [...doc.querySelectorAll('#edges g line')].map((el) => [
         el.parentNode.id,
-        ...attr(el, 'x1', 'y1', 'x2', 'y2'),
+        ...attr(el, 'x1', 'y1', 'x2', 'y2', 'stroke-width'),
       ]);
+      const root = doc.documentElement;
+      const result = {
+        dots,
+        lines,
+        size: attr(root, 'width', 'height'),
+        view: root.getAttribute('viewBox'),
+      };
+      if (!color)
+        return {
+          ...result,
+          crop: attr(root, 'data-x', 'data-y', 'data-width', 'data-height', 'data-scale'),
+        };
       const canvas = document.createElement('canvas');
       canvas.width = 640;
       canvas.height = 384;
@@ -99,34 +120,39 @@ async function checkReference(page, folder) {
       const mask = await draw(src);
       await draw('data:image/png;base64,' + color);
       const combined = await draw(src);
-      return {
-        dots,
-        lines,
-        mask,
-        combined,
-        size: attr(doc.documentElement, 'width', 'height'),
-        view: doc.documentElement.getAttribute('viewBox'),
-      };
+      return { ...result, mask, combined };
     },
     {
-      svg: readFileSync(file(folder, 'skeleton.svg'), 'utf8'),
-      color: readFileSync(file(folder, 'color.png'), 'base64'),
+      svg: readFileSync(file(folder, name + '.svg'), 'utf8'),
+      color: name === 'skeleton' && readFileSync(file(folder, 'color.png'), 'base64'),
     },
   );
-  assert.deepEqual(result.size, [640, 384]);
-  assert.equal(result.view, '0 0 640 384');
+}
+
+const near = ([x, y], [u, v]) => assert.ok(Math.hypot(x - u, y - v) <= 0.01, `${x},${y} vs ${u},${v}`);
+
+function checkGeometry(result, { expected, edges }) {
   assert.deepEqual(
     result.dots.map(([id]) => id).sort(),
     [...expected.keys()].map((n) => 'joint-' + n).sort(),
   );
   assert.deepEqual(result.lines.map(([id]) => id).sort(), edges.sort());
-  const near = ([x, y], [u, v]) => assert.ok(Math.hypot(x - u, y - v) <= 0.01, `${x},${y} vs ${u},${v}`);
-  for (const [id, x, y] of result.dots) near([x, y], expected.get(id.slice(6)));
+  const [x0, y0, , , scale] = result.crop ?? [0, 0, 0, 0, 1];
+  const original = (x, y) => [x0 + x / scale, y0 + y / scale];
+  for (const [id, x, y] of result.dots) near(original(x, y), expected.get(id.slice(6)));
   for (const [id, x, y, u, v] of result.lines) {
     const [, a, b] = id.split('-');
-    near([x, y], expected.get(a));
-    near([u, v], expected.get(b));
+    near(original(x, y), expected.get(a));
+    near(original(u, v), expected.get(b));
   }
+}
+
+async function checkReference(page, folder) {
+  const data = meta(folder, 'keypoints');
+  const result = await readReference(page, folder, 'skeleton');
+  assert.deepEqual(result.size, [640, 384]);
+  assert.equal(result.view, '0 0 640 384');
+  checkGeometry(result, expectedGeometry(data.people[0]));
   const overlay = img(folder, 'skeleton-overlay');
   assert.deepEqual([overlay.width, overlay.height], [640, 384]);
   const decode = (s) => PNG.sync.read(Buffer.from(s, 'base64')).data;
@@ -151,6 +177,46 @@ async function checkReference(page, folder) {
     near([x, y], wristPixel(data.camera, data.joints[side]));
     const i = (Math.floor(y) * 640 + Math.floor(x)) * 4;
     assert.ok(mask[i] > mask[i + 2] && mask[i + 3] === 255);
+  }
+  return result;
+}
+
+async function checkHands(page, folder, sides, full) {
+  const data = meta(folder, 'keypoints');
+  const color = img(folder, 'color');
+  for (const side of sides) {
+    const name = 'hand-' + side;
+    const detail = img(folder, name);
+    const svg = await readReference(page, folder, name);
+    const geometry = expectedGeometry(data.people[0], side);
+    const points = [...geometry.expected.values()];
+    function bounds(axis, size) {
+      const pixels = points.map((p) => Math.floor(p[axis]));
+      const start = Math.max(0, Math.min(...pixels) - 8);
+      return [start, Math.min(size, Math.max(...pixels) + 9) - start];
+    }
+    const [x, w] = bounds(0, color.width);
+    const [y, h] = bounds(1, color.height);
+    assert.deepEqual(svg.crop, [x, y, w, h, 4]);
+    assert.deepEqual(svg.size, [4 * w, 4 * h]);
+    assert.equal(svg.view, `0 0 ${4 * w} ${4 * h}`);
+    assert.deepEqual([detail.width, detail.height], svg.size);
+    for (let v = 0; v < detail.height; v++) {
+      const row = (y + Math.floor(v / 4)) * color.width + x;
+      for (let u = 0; u < detail.width; u++)
+        assert.equal(
+          detail.data.readUInt32BE(4 * (v * detail.width + u)),
+          color.data.readUInt32BE(4 * (row + Math.floor(u / 4))),
+        );
+    }
+    checkGeometry(svg, geometry);
+    for (const [id, , , radius, estimated] of svg.dots) {
+      assert.equal(estimated, data.estimated.includes(id.slice(6)));
+      if (full) assert.equal(radius, 4 * full.dots.find(([key]) => key === id)[3]);
+    }
+    if (full)
+      for (const [id, , , , , width] of svg.lines)
+        assert.equal(width, 4 * full.lines.find(([key]) => key === id)[5]);
   }
 }
 const run = promisify(execFile);
@@ -325,26 +391,75 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   }
   pose('wave-casual', { camera: { resolution: [640, 384], rollDeg: 23, focalLengthMm: 40 } });
   writeFileSync(file('mirror.json'), JSON.stringify(await call('mirror', path)));
-  for (const [folder, input] of [
-    ['rolled', path],
-    ['mirror', file('mirror.json')],
-  ]) {
-    const rendered = await call('render', input, '--svg-reference', '-o', file(folder));
-    assert.deepEqual(rendered.files.sort(), readdirSync(file(folder)).sort());
-    await checkReference(page, folder);
-  }
   const plain = await call('render', path, '-o', file('plain'));
-  for (const name of ['color', 'openpose', 'silhouette', 'part_id', 'depth', 'normal'])
-    sameImage('plain', 'rolled', name);
-  assert.deepEqual(meta('plain', 'keypoints'), meta('rolled', 'keypoints'));
-  const reuse = await call('render', path, '-o', file('rolled'));
+  assert.ok(!('skippedHands' in plain));
+  const handFiles = ['hand-left.png', 'hand-left.svg', 'hand-right.png', 'hand-right.svg'];
+  const fullFiles = ['skeleton.svg', 'skeleton-overlay.png'];
+  for (const [folder, input, options] of [
+    ['rolled', path, ['--svg-reference']],
+    ['hands', path, ['--hand-detail']],
+    ['combined', path, ['--svg-reference', '--hand-detail']],
+    ['mirror', file('mirror.json'), ['--svg-reference', '--hand-detail']],
+  ]) {
+    const rendered = await call('render', input, ...options, '-o', file(folder));
+    const files = [...plain.files];
+    let full;
+    if (options.includes('--svg-reference')) {
+      files.push(...fullFiles);
+      full = await checkReference(page, folder);
+    }
+    if (options.includes('--hand-detail')) {
+      files.push(...handFiles);
+      assert.deepEqual(rendered.skippedHands, {});
+      await checkHands(page, folder, ['left', 'right'], full);
+    } else assert.ok(!('skippedHands' in rendered));
+    assert.deepEqual(rendered.files.sort(), files.sort());
+    assert.deepEqual(rendered.files, readdirSync(file(folder)).sort());
+    if (input === path) {
+      for (const name of ['color', 'openpose', 'silhouette', 'part_id', 'depth', 'normal'])
+        sameImage('plain', folder, name);
+      assert.deepEqual(meta('plain', 'keypoints'), meta(folder, 'keypoints'));
+    }
+  }
+  const reuse = await call('render', path, '-o', file('combined'));
   assert.deepEqual(reuse.files.sort(), plain.files.sort());
-  assert.ok(!reuse.files.includes('skeleton.svg') && !reuse.files.includes('skeleton-overlay.png'));
-  assert.ok(existsSync(file('rolled', 'skeleton.svg')));
+  for (const name of [...handFiles, ...fullFiles]) {
+    assert.ok(!reuse.files.includes(name));
+    assert.ok(existsSync(file('combined', name)));
+  }
+  const wrist = new Vector3(...a.joints.leftHand);
+  const index = new Vector3(...a.joints.leftIndexProximal);
+  const target = wrist.clone().lerp(index, 0.5);
+  const cameraDistance = 2;
+  pose('wave-casual', {
+    camera: {
+      resolution: [256, 256],
+      target: target.toArray(),
+      position: [target.x, target.y, target.z + cameraDistance],
+      focalLengthMm: (35 * cameraDistance) / (4 * wrist.distanceTo(index)),
+      rollDeg: 0,
+    },
+  });
+  const single = await call('render', path, '--hand-detail', '-o', file('single'));
+  const cropped = meta('single', 'keypoints').people[0];
+  assert.equal(cropped.hand_right_keypoints_2d[2], 0);
+  assert.deepEqual(single.skippedHands, { right: 'missing-wrist' });
+  assert.deepEqual(single.files.sort(), [...plain.files, 'hand-left.png', 'hand-left.svg'].sort());
+  assert.deepEqual(single.files, readdirSync(file('single')).sort());
+  await checkHands(page, 'single', ['left']);
+  pose('wave-casual', {
+    camera: { resolution: [128, 128], position: [10, 1, 2], target: [10, 1, 0] },
+  });
+  const skipped = await call('render', path, '--hand-detail', '-o', file('hands'));
+  assert.deepEqual(skipped.skippedHands, { left: 'missing-wrist', right: 'missing-wrist' });
+  assert.deepEqual(skipped.files.sort(), plain.files);
+  for (const name of handFiles) assert.ok(existsSync(file('hands', name)));
   pose('seated', { bones: { leftLowerLeg: [150, 0, 0] }, camera: { focalLengthMm: 200 } });
   const result = await call('preview', path, '--clamp', '--out', file('sheet'));
   assert.equal(result.info.pid, worker.pid);
   assert.deepEqual(readdirSync(file('sheet')).sort(), ['debug_sheet.png', 'report.json']);
+  assert.deepEqual(result.files.sort(), ['debug_sheet.png', 'report.json']);
+  assert.ok(!('skippedHands' in result));
   const report = meta('sheet', 'report');
   assert.ok(report.framing.clipped);
   assert.ok(Math.abs(report.boundsM.min[1]) < 0.0001);
