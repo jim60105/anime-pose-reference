@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { MToonMaterial } from '@pixiv/three-vrm';
 import { palette } from './materials.js';
 import type { Edge } from './reference.js';
 
@@ -9,6 +10,7 @@ export type Evidence = {
   depth?: ImageData;
   parts?: ImageData;
   exclusions: T.Box2[];
+  instances?: T.Box3[];
 };
 
 // Canvas copies use the same top-left origin as the projected joints and exported PNGs.
@@ -29,8 +31,9 @@ export function meshExclusion(mesh: T.Mesh) {
   for (const source of materials) {
     if (!source.visible) continue;
     const m = source as T.Material & Partial<T.MeshPhysicalMaterial> & { isOutline?: boolean };
-    // Neither expanded outlines nor shader/instance transforms are bounded by raw vertices.
-    if (m.isOutline || m.displacementMap || m.onBeforeCompile !== T.Material.prototype.onBeforeCompile)
+    // MToon also installs a compile hook on ordinary, non-expanded surfaces.
+    const customHook = m.onBeforeCompile !== T.Material.prototype.onBeforeCompile;
+    if (m.isOutline || m.displacementMap || (customHook && !(source instanceof MToonMaterial)))
       return unbounded(new T.Box2());
     if (
       m.transparent || m.opacity < 1 || m.alphaTest || m.alphaMap || m.alphaHash || m.transmission ||
@@ -41,6 +44,31 @@ export function meshExclusion(mesh: T.Mesh) {
     }
   }
   return box;
+}
+
+// The legacy depth range uses base vertices, while WebGL applies instance transforms.
+// Keep the projected pixel bounds and camera distances together for saturation checks.
+export function instanceBounds(
+  mesh: T.InstancedMesh,
+  modelView: T.Matrix4,
+  camera: T.PerspectiveCamera,
+  w: number,
+  h: number,
+) {
+  if (!mesh.boundingBox) mesh.computeBoundingBox();
+  const bounds = mesh.boundingBox!.clone().applyMatrix4(modelView);
+  const near = -bounds.max.z, far = -bounds.min.z;
+  if (near < camera.near) {
+    bounds.min.set(0, 0, near);
+    bounds.max.set(w - 1, h - 1, far);
+  } else {
+    bounds.applyMatrix4(camera.projectionMatrix);
+    const top = Math.floor(((1 - bounds.max.y) * h) / 2);
+    const bottom = Math.floor(((1 - bounds.min.y) * h) / 2);
+    bounds.min.set(Math.floor(((1 + bounds.min.x) * w) / 2), top, near);
+    bounds.max.set(Math.floor(((1 + bounds.max.x) * w) / 2), bottom, far);
+  }
+  return bounds;
 }
 
 export function expandExclusion(
@@ -74,7 +102,7 @@ function overlaps(x: number, y: number, width: number, other: Edge) {
 export function classifyEdge(edge: Edge, evidence: Evidence, edges: Edge[]): Segment[] {
   const { a, b, width } = edge;
   const length = Math.hypot(b.x - a.x, b.y - a.y);
-  const { depth, parts, min, max, exclusions } = evidence;
+  const { depth, parts, min, max, exclusions, instances } = evidence;
   const range = max - min;
   if (
     !length || a.estimated || b.estimated || !depth || !parts ||
@@ -110,6 +138,13 @@ export function classifyEdge(edge: Edge, evidence: Evidence, edges: Edge[]): Seg
       part = region;
       const g = gray[i];
       if (g < 38 || g !== gray[i + 1] || g !== gray[i + 2] || gray[i + 3] !== 255) return 'unknown';
+      if (instances && (g === 38 || g === 255)) {
+        const col = (i / 4) % w, row = Math.floor(i / (4 * w));
+        for (const box of instances) {
+          if (col < box.min.x || col > box.max.x || row < box.min.y || row > box.max.y) continue;
+          if (g === 38 ? box.max.z > max : box.min.z < min) return 'unknown';
+        }
+      }
       const surface = min + Math.min(1, (1 - g / 255) / 0.85) * range;
       if (part === own ? surface > distance + tolerance : surface >= distance - tolerance)
         return 'unknown';

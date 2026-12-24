@@ -10,7 +10,7 @@ import { VRMLoaderPlugin, VRMUtils, type VRM, VRMHumanBoneName } from '@pixiv/th
 import { assignParts, material, palette, type Pass } from './materials.js';
 import { canvas, project, png, type Joints } from './projection.js';
 import { classifyGeometry, handRect, serializeReference } from './reference.js';
-import { capturePass, expandExclusion, meshExclusion, type Evidence } from './occlusion.js';
+import { capturePass, expandExclusion, instanceBounds, meshExclusion, type Evidence } from './occlusion.js';
 import { sheet } from './sheet.js';
 import type { Bone, Vec } from './pose.js';
 
@@ -97,12 +97,15 @@ window.renderPose = async ({
   const point = new T.Vector3();
   const screen = new T.Box3();
   const exclusions: T.Box2[] = [];
+  let instances: T.Box3[] | undefined;
   let min = Infinity,
     max = -Infinity;
   for (const mesh of meshes.keys()) {
     const exclusion = skeletonOcclusion && style === 'vrm' && meshExclusion(mesh);
     if (exclusion) exclusions.push(exclusion);
     const matrix = new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld);
+    if (skeletonOcclusion && mesh instanceof T.InstancedMesh && mesh.count)
+      (instances ??= []).push(instanceBounds(mesh, matrix, cam, w, h));
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
       mesh.getVertexPosition(i, point).applyMatrix4(matrix);
       const distance = -point.z;
@@ -151,7 +154,7 @@ window.renderPose = async ({
   r.setSize(w, h, false);
   const reference = svgReference || handDetail;
   const color = reference ? canvas(w, h) : undefined;
-  const evidence: Evidence | undefined = skeletonOcclusion ? { min, max, exclusions } : undefined;
+  const evidence: Evidence | undefined = skeletonOcclusion ? { min, max, exclusions, instances } : undefined;
   const scratch = evidence && canvas(w, h);
   for (const pass of ['color', 'silhouette', 'depth', 'normal', 'part_id'] as const) {
     setPass(pass === 'color' && style === 'mannequin' ? 'mannequin' : pass);

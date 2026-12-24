@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { Box2, InstancedMesh, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector3 } from 'three';
+import {
+  Box2, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
+  PerspectiveCamera, PlaneGeometry, Vector3,
+} from 'three';
+import { MToonMaterial } from '@pixiv/three-vrm';
 import { connectBackend } from '../dist/backend.js';
 import { palette } from '../dist/materials.js';
-import { classifyEdge, expandExclusion, meshExclusion } from '../dist/occlusion.js';
+import { classifyEdge, expandExclusion, instanceBounds, meshExclusion } from '../dist/occlusion.js';
 import { classifyGeometry, serializeReference } from '../dist/reference.js';
 
 const joint = (name, x, y, depth = 2) => ({ name, x, y, depth, radius: 2 });
@@ -134,6 +138,32 @@ test('crossing fingers blend twice and hiding a complete edge preserves every ot
   assert.ok(Math.abs(actual.single - 255 * 0.5) < 1);
   assert.equal(actual.joint, 255);
   assert.ok(actual.same);
+});
+
+test('an outline-free MToon surface excludes its projection without hiding unrelated bones', () => {
+  const mesh = new Mesh(new PlaneGeometry(0.2, 0.2), new MToonMaterial());
+  const box = meshExclusion(mesh);
+  for (let i = 0; i < mesh.geometry.attributes.position.count; i++)
+    expandExclusion(box, mesh.getVertexPosition(i, new Vector3()), false, 80, 80);
+  const { evidence } = field();
+  evidence.exclusions.push(box);
+  const runs = classify(evidence);
+  assert.equal(at(runs, 0.5), 'unknown');
+  assert.equal(at(runs, 0.2), 'visible');
+});
+
+test('opaque instances beyond the base depth range invalidate only ambiguous pixels', () => {
+  const mesh = new InstancedMesh(new PlaneGeometry(1, 1), new MeshStandardMaterial(), 1);
+  mesh.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -4));
+  const camera = new PerspectiveCamera(90, 1, 0.1, 10);
+  const { evidence, paint } = field('leftLowerArm', 3);
+  const farArm = { ...arm, a: { ...arm.a, depth: 3 }, b: { ...arm.b, depth: 3 } };
+  evidence.instances = [instanceBounds(mesh, new Matrix4(), camera, 80, 80)];
+  const runs = classify(evidence, farArm);
+  assert.equal(at(runs, 0.5), 'unknown');
+  assert.equal(at(runs, 0.2), 'visible');
+  paint(30, 20, 'leftLowerArm', 2.8);
+  assert.equal(at(classify(evidence, farArm), 0.5), 'visible');
 });
 
 test('exclusion reaches neighboring samples and covers unbounded VRM materials', () => {
