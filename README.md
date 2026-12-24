@@ -122,6 +122,10 @@ node dist/cli.js render out/waist/resolved.json --svg-reference --out out/replay
 
 彩圖以外的資料通道不做色調映射，也不做抗鋸齒。透明混合材質在資料通道中以 alpha 門檻近似，MToon 外框只出現在保留原材質的彩圖。因此半透明髮絲與輪廓邊緣在資料通道中可能與彩圖略有出入。
 
+`preview` 與 `render` 寫完所有輸出檔後，會在專案的 `out/.studio/runs/` 另存一筆執行紀錄，記下姿勢檔、模型與圖片的對應關係，作為後續 Pose Studio 網頁的資料來源。每筆紀錄是一個目錄，內含 `run.json` 與 `image.png`。`run.json` 記錄時間、姿勢 ID、姿勢檔與模型的絕對路徑、姿勢版本，以及 `--style`、`--clamp`、`--limits` 的設定。`image.png` 與本次的 `debug_sheet.png` 或 `color.png` 完全相同。兩種指令各保留最近 20 筆，較舊的紀錄會自動刪除。從其他工作目錄執行時，紀錄仍寫入專案內的 `out/.studio/`。
+
+若要改用其他位置，將環境變數 `ANIME_POSE_STUDIO_DIR` 設為非空字串，紀錄會寫入該目錄下的 `runs/`。相對路徑以各行程的工作目錄為準，建議使用絕對路徑。測試以此隔離紀錄，避免擠掉使用者的紀錄。紀錄寫入失敗時，指令只在 stderr 顯示「執行紀錄寫入失敗」，結束狀態與 stdout 的 JSON 都不受影響。紀錄目錄僅限本人存取，但內含私人模型的路徑與畫面，請勿提交或分享。
+
 ### 在彩圖上編輯骨架
 
 ```sh

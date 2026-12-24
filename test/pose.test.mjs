@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadPose, schema, check, list, mirror, expand } from '../dist/pose.js';
+import {
+  loadPose,
+  schema,
+  check,
+  list,
+  mirror,
+  expand,
+  locatePose,
+  parseSource,
+  readSource,
+} from '../dist/pose.js';
 const dir = mkdtempSync(join(tmpdir(), 'poses-'));
 const save = (name, params) => {
   const path = join(dir, name + '.json');
@@ -90,4 +100,43 @@ test('mirroring swaps hands and roundtrips even beyond 90 degrees', () => {
   assert.deepEqual(flip.bones.leftUpperArm, [-8, -18, -34]);
   assert.equal(flip.handPreset.left, 'open');
   assert.equal(JSON.stringify(mirror(flip).bones), JSON.stringify(p.bones));
+});
+test('pose sources keep the real path, raw key order and an inheritance-aware version', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'source-'));
+  const write = (name, doc) => writeFileSync(join(folder, name), JSON.stringify(doc));
+  const parent = (head) =>
+    write('src-parent.json', {
+      schemaVersion: '1.0',
+      id: 'src-parent',
+      extends: 'standing-neutral',
+      bones: { head },
+    });
+  parent([1, 2, 3]);
+  const child = {
+    bones: { neck: [4, 5, 6] },
+    id: 'src-child',
+    schemaVersion: '1.0',
+    extends: 'src-parent.json',
+  };
+  write('src-child.json', child);
+  symlinkSync(join(folder, 'src-child.json'), join(folder, 'src-link.json'));
+  const first = readSource(locatePose('src-link.json', folder));
+  assert.equal(first.path, realpathSync(join(folder, 'src-child.json')));
+  assert.deepEqual(Object.keys(first.raw), ['bones', 'id', 'schemaVersion', 'extends']);
+  assert.deepEqual(first.raw, child);
+  assert.deepEqual(first.pose, loadPose(join(folder, 'src-child.json')));
+  assert.deepEqual(first.pose.bones.head, [1, 2, 3]);
+  assert.match(first.version, /^[0-9a-f]{64}$/);
+  assert.equal(readSource(first.path).version, first.version);
+  parent([1, 2, 4]);
+  const second = readSource(first.path);
+  assert.notEqual(second.version, first.version);
+  assert.deepEqual(second.pose.bones.head, [1, 2, 4]);
+  assert.equal(readSource(first.path).version, second.version);
+  write('src-child.json', { ...child, bones: { neck: [4, 5, 7] } });
+  assert.notEqual(readSource(first.path).version, second.version);
+  const unsaved = parseSource(join(folder, 'unsaved.json'), JSON.stringify({ ...child, id: 'unsaved' }));
+  assert.equal(unsaved.path, join(folder, 'unsaved.json'));
+  assert.equal(unsaved.pose.id, 'unsaved');
+  assert.deepEqual(unsaved.pose.bones.head, [1, 2, 4]);
 });

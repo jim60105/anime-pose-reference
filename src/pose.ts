@@ -3,6 +3,7 @@ import { Euler, Quaternion, MathUtils } from 'three';
 import { VRMHumanBoneName } from '@pixiv/three-vrm';
 import { readFileSync, realpathSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { checkAngles } from './limits.js';
 
 export const root = resolve(import.meta.dirname, '..');
@@ -91,16 +92,25 @@ export function list() {
       return { id, description };
     });
 }
-function readPose(file: string, dir: string, seen: Set<string>): Document {
+/** A pose file as read from disk, before limits or presets are applied. */
+export type PoseSource = {
+  path: string; // canonical path supplied by the caller (realpath for files on disk)
+  raw: Record<string, unknown>; // JSON.parse result, never reordered by Zod
+  pose: Pose; // same value loadPose returns
+  version: string; // sha256 hex of text + '\0' + JSON.stringify(pose)
+};
+export function locatePose(file: string, dir = process.cwd()): string {
   const local = resolve(dir, file);
-  const path = realpathSync(
+  return realpathSync(
     existsSync(local) ? local : /^[\w-]+$/.test(file) ? resolve(library, file + '.json') : local,
   );
+}
+function readPose(path: string, seen: Set<string>, text = readFileSync(path, 'utf8')): Document {
   if (seen.has(path) || seen.size >= 32) throw Error('循環繼承或超過 32 層 ' + path);
   seen.add(path);
-  const child = documentSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+  const child = documentSchema.parse(JSON.parse(text));
   if (!child.extends) return child;
-  const base = readPose(child.extends, dirname(path), seen);
+  const base = readPose(locatePose(child.extends, dirname(path)), seen);
   return {
     ...base,
     ...child,
@@ -110,14 +120,28 @@ function readPose(file: string, dir: string, seen: Set<string>): Document {
     handPreset: { ...base.handPreset, ...child.handPreset },
   };
 }
-export function loadPose(file: string): Pose {
-  return complete.parse({
+/**
+ * Parses pose text that may not be on disk yet. Parents resolve relative to `dirname(path)`;
+ * the caller is responsible for passing a canonical path.
+ */
+export function parseSource(path: string, text: string): PoseSource {
+  const pose = complete.parse({
     eulerOrder: 'XYZ',
     grounding: 'auto',
     hipsOffset: [0, 0, 0],
     bones: {},
-    ...readPose(file, process.cwd(), new Set()),
+    ...readPose(path, new Set(), text),
   });
+  // Parsed again so the raw document keeps the author's key order; Zod output is reordered.
+  const raw = JSON.parse(text) as Record<string, unknown>;
+  const version = createHash('sha256')
+    .update(text + '\0' + JSON.stringify(pose))
+    .digest('hex');
+  return { path, raw, pose, version };
+}
+export const readSource = (path: string) => parseSource(path, readFileSync(path, 'utf8'));
+export function loadPose(file: string): Pose {
+  return readSource(locatePose(file)).pose;
 }
 const swap = (key: string) => key.replace(/^(left|right)/, (s) => (s === 'left' ? 'right' : 'left'));
 const reflect = ([x, y, z]: Vec): Vec => [x === 0 ? 0 : -x, y, z];

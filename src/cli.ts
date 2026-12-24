@@ -2,7 +2,19 @@
 import { Command, Option } from 'commander';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
-import { loadPose, loadLimits, mirror, list, check, expand, json, root } from './pose.js';
+import {
+  loadPose,
+  loadLimits,
+  locatePose,
+  readSource,
+  mirror,
+  list,
+  check,
+  expand,
+  json,
+  root,
+} from './pose.js';
+import { newRun, recordRun } from './runs.js';
 import { run, serve } from './worker.js';
 import { checkHandDetails } from './backend.js';
 
@@ -72,10 +84,12 @@ for (const mode of ['preview', 'render'] as const) {
       if (opt.skeletonOcclusion && !opt.svgReference && !opt.handDetail)
         throw Error('--skeleton-occlusion 需搭配 --svg-reference 或 --hand-detail');
       const limits = loadLimits(opt.limits);
-      const { pose, warnings } = check(loadPose(file), opt.clamp, limits);
+      const source = readSource(locatePose(file));
+      const { pose, warnings } = check(source.pose, opt.clamp, limits);
+      const model = resolve(opt.model);
       const { output, info } = await run({
         mode,
-        model: resolve(opt.model),
+        model,
         pose: { ...pose, bones: expand(pose) },
         limits,
         clamp: !!opt.clamp,
@@ -104,8 +118,11 @@ for (const mode of ['preview', 'render'] as const) {
         writeFileSync(join(opt.out, name), data);
         files.push(name);
       }
-      for (const [name, data] of Object.entries(output.images))
-        save(name + '.png', Buffer.from(data, 'base64'));
+      const images = new Map<string, Buffer>();
+      for (const [name, data] of Object.entries(output.images)) {
+        images.set(name, Buffer.from(data, 'base64'));
+        save(name + '.png', images.get(name)!);
+      }
       if (opt.svgReference && svg) save('skeleton.svg', svg);
       if (opt.handDetail)
         for (const name of ['hand-left', 'hand-right'] as const) {
@@ -115,6 +132,28 @@ for (const mode of ['preview', 'render'] as const) {
       const metadata = mode === 'preview' ? 'report.json' : 'keypoints.json';
       save(metadata, json(output.metadata));
       if (output.resolved) save('resolved.json', json(output.resolved));
+      // Recording is best effort: a failure only warns and never changes stdout or the exit status.
+      try {
+        const image = mode === 'preview' ? 'debug_sheet' : 'color';
+        const data = images.get(image) ?? null;
+        recordRun(
+          newRun({
+            source: 'cli',
+            mode,
+            poseId: pose.id,
+            poseFile: source.path,
+            version: source.version,
+            model,
+            style: opt.style,
+            clamp: !!opt.clamp,
+            limitsFile: opt.limits ? resolve(opt.limits) : null,
+            image: data ? image : null,
+          }),
+          data,
+        );
+      } catch (error) {
+        console.error('執行紀錄寫入失敗：' + (error instanceof Error ? error.message : String(error)));
+      }
       print({
         id: pose.id,
         dir: resolve(opt.out),

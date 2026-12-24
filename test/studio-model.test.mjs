@@ -56,7 +56,7 @@ test('studio dummy rebuilds identically without reading other models', async (t)
 
 test('upperChest rotates the head and arms independently of the chest', async (t) => {
   const dir = workspace(t, 'sc-');
-  const env = { ...process.env, TMPDIR: dir };
+  const env = { ...process.env, TMPDIR: dir, ANIME_POSE_STUDIO_DIR: join(dir, 'studio') };
   delete env.ANIME_POSE_MODEL;
   async function report(name, bones) {
     const file = join(dir, name + '.json');
