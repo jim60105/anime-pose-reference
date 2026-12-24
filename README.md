@@ -37,7 +37,16 @@ node dist/cli.js preview out/left.json --out out/check
 node dist/cli.js render out/left.json --style mannequin --out out/left
 ```
 
-預設使用內建人偶。可用 `--model /path/to/avatar.vrm` 或環境變數 `ANIME_POSE_MODEL` 切換模型。CLI 回傳 JSON，失敗時寫入 stderr 並傳回非零狀態。輸出目錄內同名檔案會被取代，其他檔案保留。
+預設使用內建人偶。私人 VRM 可放在 Git 忽略的 `characters/`，也可留在專案外。程式不會掃描目錄。`preview` 和 `render` 用 `--model` 指定路徑，圖庫則用第一個位置參數。兩者都優先採用命令列指定的模型，未指定時才讀取 `ANIME_POSE_MODEL`。
+
+```bash
+node dist/cli.js preview wave-casual --model characters/avatar.vrm --out out/check
+mkdir -p out
+npm run gallery -- characters/avatar.vrm out/check-1
+ANIME_POSE_MODEL=characters/avatar.vrm npm run gallery -- "" out/check-2
+```
+
+圖庫的第二個位置參數只適用於自訂模型，須指定尚不存在的新目錄，且上層目錄必須存在。若執行中斷，請另選新目錄重試。省略此參數時，自訂模型寫入 `out/model-check/`，內建人偶寫入 `previews/`。預設圖庫與 CLI 的輸出會取代同名檔案，保留其他檔案。CLI 回傳 JSON，失敗時寫入 stderr 並傳回非零狀態。
 
 ## 自訂姿勢
 

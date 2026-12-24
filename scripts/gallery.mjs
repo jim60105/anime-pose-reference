@@ -4,10 +4,14 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 const custom = process.argv[2] || process.env.ANIME_POSE_MODEL;
 const model = resolve(custom || root + '/models/studio.vrm');
-const dir = custom ? 'out/model-check' : 'previews';
+const destination = process.argv[3];
+if (destination !== undefined && !custom) throw Error('指定圖庫輸出目錄時須指定模型');
+if (destination === '') throw Error('圖庫輸出目錄不得為空字串');
+const dir = destination ?? (custom ? 'out/model-check' : 'previews');
+if (destination !== undefined) mkdirSync(dir);
 const backend = await connectBackend();
 try {
-  mkdirSync(dir, { recursive: true });
+  if (destination === undefined) mkdirSync(dir, { recursive: true });
   console.log(backend.info.renderer);
   for (const { id } of list()) {
     const { pose, warnings } = check(loadPose(id));
