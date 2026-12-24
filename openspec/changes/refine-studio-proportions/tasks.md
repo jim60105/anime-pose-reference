@@ -3,7 +3,7 @@
 ## 1. 人偶
 
 - [x] 1.1 依 `design.md` 的「骨架與幾何」修改 `src/generate.ts` 並執行 `npm run build`。新增 `test/studio-model.test.mjs`：在兩個含 `models/`、`schemas/` 的暫存工作目錄執行 `dist/generate.js`，其中一個另放入 `characters/other.vrm`，比對產生的 `studio.vrm` 位元組相同。再以 `grounding: none` 的站姿比較 `upperChest` 繞 X 軸旋轉 20 度前後的 `report.json`，確認頭部與雙手移動，髖部、`chest` 與雙腳不變。執行 `node --test test/studio-model.test.mjs`，全部通過。
-- [ ] 1.2 更新 `models/README.md` 的比例、授權與衣物限制說明。執行 `git ls-files '*.vrm'`，只列出 `models/studio.vrm`。
+- [x] 1.2 更新 `models/README.md` 的比例、授權與衣物限制說明。執行 `git ls-files '*.vrm'`，只列出 `models/studio.vrm`。
 
 ## 2. 姿勢與產物
 
