@@ -2,7 +2,7 @@
 
 ## Context
 
-`src/ik.ts` 的 `applyIK` 依 `offset` 與 `poleDirection` 求解，超出範圍時將末端放在根部到目標的直線上。這會讓二維拖曳的第三個座標偏移。`src/studio/viewport.ts` 已有選取、暫時的調整、`ground` 固定貼地與旋轉控制，`poseAvatar` 會回傳 `solution.bones`。
+`src/ik.ts` 的 `applyIK` 依 `offset` 與 `poleDirection` 求解，超出範圍時將末端放在根部到目標的直線上。這會讓二維拖曳的第三個座標偏移。`src/studio/viewport.ts` 已有選取、暫時的調整、`ground` 固定貼地與旋轉控制，`poseAvatar` 會回傳截斷前的 `solvedBones`。`editedAngles` 已統一處理等價角度、四捨五入與截斷。
 
 ## Goals / Non-Goals
 
@@ -36,16 +36,16 @@ export function targetFromWorld(
 
 ### 拖曳流程
 
-1. 按下時記錄正規化末端位置 C0、指標在拖曳平面的位置 P0，以及目前的調整。3D 平面的法線為相機方向，2D 平面的法線為固定軸，兩者都通過 C0。
+1. 在容器捕獲階段的 `pointerdown` 命中可拖曳標記時，先將目前視角的 `OrbitControls.enabled` 設為 `false`，再讓事件傳到畫布，避免同時旋轉視角。`pointerup` 與 `pointercancel` 時恢復。畫布取得指標捕獲，離開畫面仍能繼續拖曳。按下時記錄正規化末端位置 C0、指標在拖曳平面的位置 P0，以及目前的調整。3D 平面的法線為相機方向，2D 平面的法線為固定軸，兩者都通過 C0。
 2. 以正規化節點計算 `bendDirection`。結果為 `null` 時，手臂使用髖部座標的 `[0, 0, -1]`，腿使用 `[0, 0, 1]`，直接填入 `poleDirection`。整次拖曳都使用這個方向，避免彎曲方向隨手抖切換。
 3. 每次移動取射線與平面的交點 P，期望位置為 C0 + (P − P0)。射線與平面平行時沿用前次位置。2D 視角將固定軸設回 C0 的值，再呼叫 `clampToPlane`。3D 視角交由 `applyIK` 限制距離。
-4. 用按下時的調整組成姿勢，將該肢體的 `ikTargets` 換成 `targetFromWorld` 的結果，以 `ground: posed.shift` 呼叫 `poseAvatar`。參照骨與目標同時含貼地位移，因此相對偏移不受影響。
-5. 從 `solution.bones` 取上下兩節，依 `add-studio-joint-rotation` 的規則選等價角度並取三位小數，寫入暫時的調整。臨時的目標不會儲存，既有目標由 `releasedTargets` 解除。
-6. 放開時 `commit` 一步並重新貼地。移動不超過 4 px 視為點選。`pointercancel` 還原按下時的狀態。
+4. 用按下時的調整組成姿勢，將該肢體的 `ikTargets` 換成 `targetFromWorld` 的結果，以 `clamp: false` 與 `ground: posed.shift` 呼叫 `poseAvatar`。參照骨與目標同時含貼地位移，因此相對偏移不受影響。
+5. 從 `solvedBones` 取上下兩節，各以按下時的角度為 `previous` 呼叫 `editedAngles`，寫入暫時的調整。再以一般的 `pose(current, edits)` 重新套用，讓畫面與儲存內容一致。不可使用截斷後的 `solution.bones`，因為手肘彎曲超過 90 度時，求解結果可能是另一組等價角度，先截斷會使手臂變形。臨時的目標不會儲存，既有目標由 `releasedTargets` 解除。
+6. 放開時 `commit` 一步並重新貼地。直接拖曳與單軸控制都使用旋轉既有的開始與結束回呼，拖曳中同樣延後處理 AI 的更新。移動不超過 4 px 視為點選。`pointercancel` 還原按下時的狀態。
 
 每個動畫影格最多求解一次，只保留最後一個指標位置。
 
-`clamp` 啟用時，`poseAvatar` 可能截斷求解角度，第三軸因此可能改變。此時顯示既有的超限警告，以 `--clamp` 的結果為準。
+`clamp` 啟用時，`editedAngles` 可能截斷角度，第三軸因此可能改變。此時顯示既有的超限警告，以 `--clamp` 的結果為準。
 
 ### 視角
 
@@ -60,8 +60,8 @@ export function targetFromWorld(
 
 ### 工具
 
-- 移動工具為預設。直接拖曳適用於 `leftHand`、`rightHand`、`leftFoot`、`rightFoot` 的標記，命中範圍沿用 14 px。
-- 3D 視角選取末端時，將 `TransformControls` 設為 `translate` 與 `world`，附加到放在末端位置的空物件，`showXY`、`showYZ`、`showXZ` 設為 `false`，只留單軸與中央控制。位移經由上述第 4、5 步求解。放開後將空物件移回實際末端。2D 視角隱藏固定軸。
+- 移動工具為預設。直接拖曳適用於 `leftHand`、`rightHand`、`leftFoot`、`rightFoot` 的標記，命中範圍與重疊時的選取順序沿用 `add-studio-joint-rotation`。
+- 3D 視角選取末端時，將 `TransformControls` 設為 `translate` 與 `world`，附加到已加入場景、位於末端的空物件，`showXY`、`showYZ`、`showXZ` 設為 `false`，只留三個單軸控制。中央控制的名稱含 `XY`，也會一併隱藏，自由移動由直接拖曳標記提供。位移經由上述第 4、5 步求解。放開後將空物件移回實際末端。2D 視角將固定軸的 `showX`、`showY` 或 `showZ` 設為 `false`。切換到旋轉控制前將三者恢復為 `true`，否則會隱藏對應的旋轉環。
 - 選取其他關節或使用旋轉工具時，沿用旋轉控制。快速鍵 `G` 為移動、`R` 為旋轉，焦點位於輸入元件時不攔截。
 - 供測試使用的 `data-testid`：`view-3d`、`view-front`、`view-side`、`view-top`、`tool-move`、`tool-rotate`。按鈕以 `aria-pressed` 表示狀態。
 

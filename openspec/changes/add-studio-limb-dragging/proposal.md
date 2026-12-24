@@ -13,9 +13,9 @@
 
 ## Batch: pose-studio
 
-depends-on: add-studio-joint-rotation
+depends-on: add-studio-save-controls
 
-- 衝突：與 `add-studio-joint-rotation` 都會修改 `src/ik.ts`、`src/studio/viewport.ts`、`src/studio/page.ts`，須在其後實作。
+- 衝突：與 `add-studio-joint-rotation` 都會修改 `src/ik.ts`、`src/studio/viewport.ts`、`src/studio/page.ts`，與 `add-studio-save-controls` 都會修改 `src/studio/page.ts`，須依序實作。
 
 ## Capabilities
 
