@@ -1,0 +1,294 @@
+:root {
+  --ink: #182938;
+  --paper: #e6ebeb;
+  --accent: #168d93;
+  --left: #23a6ae;
+  --right: #fa724b;
+  --muted: #55636b;
+  --panel: #f6f8f8;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: system-ui, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 16px 24px 24px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  border-left: 6px solid var(--accent);
+  padding-left: 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+}
+
+.connection {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.connection[data-state='lost'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.connection[data-state='closed'] {
+  color: var(--ink);
+  font-weight: 600;
+  border-left: 4px solid var(--right);
+  padding-left: 8px;
+}
+
+.pose {
+  margin: 16px 0;
+}
+
+.pose-id {
+  margin: 0 0 4px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.empty,
+.notice,
+.error {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-left: 4px solid var(--left);
+}
+
+.notice {
+  border-left-color: var(--right);
+  font-weight: 600;
+}
+
+.error {
+  border-left-color: var(--right);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: 24px;
+  align-items: start;
+}
+
+#viewport {
+  min-width: 0;
+}
+
+.shot {
+  margin: 0;
+}
+
+.zoom {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 240px;
+  padding: 0;
+  border: 1px solid #c9d3d4;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.zoom:disabled {
+  cursor: default;
+}
+
+.zoom img {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  height: auto;
+}
+
+figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 2rem;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+}
+
+.tag {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--right);
+  color: #fff;
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+}
+
+#latest {
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.history h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+#runs {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#runs button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #c9d3d4;
+  border-left: 4px solid var(--left);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+#runs button[data-mode='render'] {
+  border-left-color: var(--right);
+}
+
+#runs button[aria-current='true'] {
+  background: #fff;
+  outline: 2px solid var(--accent);
+}
+
+#runs button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.run-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.run-meta {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+dialog {
+  max-width: 96vw;
+  max-height: 96vh;
+  padding: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(24 41 56 / 70%);
+}
+
+dialog img {
+  display: block;
+  max-width: calc(96vw - 24px);
+  max-height: calc(96vh - 80px);
+}
+
+dialog form {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+dialog form button {
+  padding: 4px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+@media (max-width: 799px) {
+  body {
+    padding: 12px;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pose-id {
+    font-size: 1.375rem;
+  }
+}

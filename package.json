@@ -10,7 +10,7 @@
     "anime-pose": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsc && esbuild src/browser.ts --bundle --platform=browser --outfile=dist/browser.bundle.js && node dist/generate.js && chmod +x dist/cli.js",
+    "build": "tsc && esbuild src/browser.ts --bundle --platform=browser --outfile=dist/browser.bundle.js && esbuild src/studio/page.ts src/studio/index.html src/studio/studio.css --bundle --platform=browser --loader:.html=copy --outdir=dist/web && node dist/generate.js && chmod +x dist/cli.js",
     "pose": "node dist/cli.js",
     "spec": "openspec validate --all --strict",
     "test": "npm run build && node --test test/*.test.mjs && npm run spec",

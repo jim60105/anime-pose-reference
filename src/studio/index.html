@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>姿勢工作室</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/studio.css" />
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>姿勢工作室</h1>
+      <p id="connection" class="connection" role="status">連線中</p>
+    </header>
+    <section class="pose" aria-labelledby="pose-heading">
+      <h2 id="pose-heading" class="visually-hidden">目前姿勢</h2>
+      <p data-testid="empty" class="empty">尚無執行紀錄。等待 AI 出圖後，這裡會自動顯示姿勢與四視圖。</p>
+      <div id="details" hidden>
+        <p class="pose-id" data-testid="pose-id"></p>
+        <dl class="facts">
+          <dt>姿勢檔</dt>
+          <dd data-testid="pose-path"></dd>
+          <dt>模型</dt>
+          <dd id="model"></dd>
+        </dl>
+      </div>
+      <p data-testid="stale" class="notice" hidden>姿勢已更新，四視圖尚未重拍</p>
+      <p data-testid="error" class="error" role="alert" hidden></p>
+    </section>
+    <div class="layout">
+      <main id="viewport">
+        <figure class="shot">
+          <figcaption>
+            <span id="history-tag" class="tag" hidden>歷次紀錄</span>
+            <span id="shot-caption"></span>
+            <button type="button" id="latest" hidden>返回最新</button>
+          </figcaption>
+          <button type="button" class="zoom" data-testid="sheet" disabled>
+            <img id="shot-image" alt="" hidden />
+            <span id="shot-empty">尚無四視圖</span>
+          </button>
+        </figure>
+      </main>
+      <aside class="history" aria-labelledby="history-heading">
+        <h2 id="history-heading">歷次紀錄</h2>
+        <ol id="runs"></ol>
+      </aside>
+    </div>
+    <dialog id="zoom" aria-label="放大圖片">
+      <img id="zoom-image" alt="" />
+      <form method="dialog">
+        <button type="submit">關閉</button>
+      </form>
+    </dialog>
+  </body>
+</html>
