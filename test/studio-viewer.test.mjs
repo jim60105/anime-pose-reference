@@ -64,7 +64,7 @@ function png() {
 
 let lastId = '';
 /** Records a preview like the CLI does, so the studio follows `file` with `model`. */
-async function record(file, model) {
+async function record(file, model, options = {}) {
   const source = readSource(file);
   let run;
   do {
@@ -80,6 +80,7 @@ async function record(file, model) {
       clamp: false,
       limitsFile: null,
       image: 'debug_sheet',
+      ...options,
     });
   } while (run.id.slice(0, 24) <= lastId.slice(0, 24));
   lastId = run.id;
@@ -121,22 +122,36 @@ test('3D view matches headless renders and follows the studio state', async (t) 
   // Reference reports come from the CLI with a record directory the studio does not watch.
   const env = { ...process.env, ANIME_POSE_STUDIO_DIR: join(dir, 'reference-runs') };
   delete env.ANIME_POSE_MODEL;
-  async function preview(name, model) {
+  // Cuts an explicit bone (rightUpperArm z = 60) and both IK bones of the left arm.
+  const limitsFile = join(dir, 'limits.json');
+  writeFileSync(
+    limitsFile,
+    JSON.stringify({
+      rightUpperArm: { z: [-30, 30] },
+      leftUpperArm: { z: [-30, 30] },
+      leftLowerArm: { y: [-40, 5] },
+    }),
+  );
+  async function preview(name, model, ...flags) {
     const file = join(poseDir, `reference-${name}.json`);
     writeFileSync(file, text(poses[name]));
-    const out = join(dir, 'reference', name + '-' + (model === v0 ? 'v0' : 'v1'));
-    await execute(process.execPath, [cli, 'preview', file, '--model', model, '-o', out], {
+    const out = join(dir, 'reference', name + '-' + (model === v0 ? 'v0' : 'v1') + flags.length);
+    await execute(process.execPath, [cli, 'preview', file, '--model', model, '-o', out, ...flags], {
       env,
       timeout: 120000,
     });
     return JSON.parse(readFileSync(join(out, 'report.json'), 'utf8'));
   }
-  const [complexV1, complexV0, wave, standing] = await Promise.all([
+  const [complexV1, complexV0, wave, standing, clamped] = await Promise.all([
     preview('complex', v1),
     preview('complex', v0),
     preview('wave', v1),
     preview('standing', v1),
+    preview('complex', v1, '--clamp', '--limits', limitsFile),
   ]);
+  const cut = clamped.warnings.filter((w) => w.clamped).map((w) => w.bone);
+  for (const bone of ['rightUpperArm', 'leftUpperArm', 'leftLowerArm'])
+    assert.ok(cut.includes(bone), bone);
   assert.equal(complexV1.vrmVersion, '1');
   assert.equal(complexV0.vrmVersion, '0');
   assert.ok(complexV1.ik.leftWrist.errorM < 1e-4);
@@ -279,6 +294,32 @@ test('3D view matches headless renders and follows the studio state', async (t) 
     after = await markers();
     for (const [i, m] of after.entries()) assert.equal(m.raw, before[i].raw, m.name);
     assert.ok(after.filter((m, i) => m.x !== before[i].x || m.y !== before[i].y).length > 10, 'zoom');
+    before = after;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(cx - 120, cy + 50, { steps: 6 });
+    await page.mouse.up({ button: 'right' });
+    after = await markers();
+    for (const [i, m] of after.entries()) assert.equal(m.raw, before[i].raw, m.name);
+    assert.ok(
+      after.every((m, i) => m.x !== before[i].x && m.y !== before[i].y),
+      'pan moves every marker',
+    );
+
+    // With a fixed vertical field of view, offsets from the canvas center scale with its height.
+    // Markers that kept the old camera aspect or canvas size would break this after a resize.
+    const relative = (list, box) =>
+      list.map((m) => [(m.x - box.width / 2) / box.height, (m.y - box.height / 2) / box.height]);
+    before = relative(after, canvas);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(200);
+    const resized = await page.getByTestId('viewport-canvas').boundingBox();
+    assert.notEqual(resized.height, canvas.height);
+    relative(await markers(), resized).forEach(([x, y], i) =>
+      assert.ok(Math.abs(x - before[i][0]) < 1e-3 && Math.abs(y - before[i][1]) < 1e-3, after[i].name),
+    );
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(200);
   });
 
   await t.test('waving and returning to standing leaves no residue and keeps the view', async () => {
@@ -314,6 +355,20 @@ test('3D view matches headless renders and follows the studio state', async (t) 
     }
   });
 
+  await t.test('the 3D view applies the run limits and clamping like the CLI', async () => {
+    const version = write('complex');
+    await record(live, v1, { clamp: true, limitsFile });
+    // The model, limits and clamp arrive in one state, so the new model key marks the clamped pose.
+    await posed(version, (await state()).current.modelKey);
+    const shown = await markers();
+    compare(shown, clamped, 'clamped');
+    const moved = shown.filter((m) => {
+      const free = complexV1.joints[m.name];
+      return Math.max(...m.world.map((v, i) => Math.abs(v - free[i]))) > 0.01;
+    });
+    assert.ok(moved.some((m) => m.name === 'rightHand') && moved.some((m) => m.name === 'leftHand'));
+  });
+
   await t.test('a late response for an older model never replaces the newer one', async () => {
     const copies = Object.fromEntries(
       ['a', 'b', 'c'].map((name) => {
@@ -345,7 +400,7 @@ test('3D view matches headless renders and follows the studio state', async (t) 
     const keyB = (await state()).current.modelKey;
     await posed(version, keyB);
     release();
-    await heldA;
+    await (await heldA).finished();
     await page.waitForTimeout(1500);
     assert.equal(await stage.getAttribute('data-model-key'), keyB);
     compare(await markers(), standing, 'after stale A');
@@ -361,7 +416,7 @@ test('3D view matches headless renders and follows the studio state', async (t) 
     await page.locator(`[data-testid="run"][data-run="${backToB.id}"]`).waitFor({ timeout: 5000 });
     await frames();
     release();
-    await heldC;
+    await (await heldC).finished();
     await page.waitForTimeout(1500);
     assert.equal(await stage.getAttribute('data-model-key'), keyB);
     assert.equal(await message.isHidden(), true);
