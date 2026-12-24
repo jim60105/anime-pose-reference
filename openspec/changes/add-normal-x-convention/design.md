@@ -29,7 +29,7 @@
 
 ### 選用的本機比對
 
-沿用第 2 節的模型授權、忽略規則與權限檢查。設定 `MODEL` 後，在子 Shell 依序執行 `set -eu`、`umask 077`、`mkdir -p out`、`run=$(mktemp -d out/normal.XXXXXXXX)`、`export TMPDIR="$PWD/$run"`。分別設定 `p=wave-casual` 和 `p=seated`，各執行一次下列流程：
+沿用第 2 節的模型授權、忽略規則與權限檢查。設定 `MODEL` 後，在子 Shell 依序執行 `set -eu`、`umask 077`、`mkdir -p out`、`run=$(mktemp -d out/normal.XXXXXXXX)`、`TMPDIR=$(mktemp -d /tmp/normal.XXXXXXXX)`、`export TMPDIR`。暫存目錄採用短路徑，以免常駐行程的通訊端路徑過長。分別設定 `p=wave-casual` 和 `p=seated`，各執行一次下列流程：
 
 1. 執行 `node dist/cli.js render "$p" --model "$MODEL" --out "$run/$p-base"`。本機使用已備妥的 NormalBaeDetector 處理該目錄的 `color.png`，保留原解析度與構圖，以 RGB PNG 存為 `"$run/$p-bae.png"`。
 2. 執行 `node scripts/compare-normal.mjs "$run/$p-base" "$run/$p-bae.png"`。若只有 X 建議 `flip`，執行 `node dist/cli.js render "$p" --model "$MODEL" --normal-x left --out "$run/$p-left"`，再執行 `node scripts/compare-normal.mjs "$run/$p-left" "$run/$p-bae.png"`。
