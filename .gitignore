@@ -5,3 +5,4 @@ out/
 !models/studio.vrm
 *.log
 .env
+.worktrees/
