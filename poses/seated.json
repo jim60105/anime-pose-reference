@@ -12,8 +12,8 @@
     "rightLowerLeg": [98, 0, 0],
     "leftUpperArm": [-12, 0, -86],
     "rightUpperArm": [-12, 0, 86],
-    "leftLowerArm": [0, -76, -17],
-    "rightLowerArm": [0, 76, 17]
+    "leftLowerArm": [0, -62, -17],
+    "rightLowerArm": [0, 62, 17]
   },
   "camera": { "position": [1.98, 1.4, 2.76], "target": [0, 0.64, 0.16] }
 }
