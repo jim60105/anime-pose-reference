@@ -8,7 +8,7 @@
 ## 2. CLI 與預設環境自動驗收
 
 - [ ] 2.1 在 `src/cli.ts` 加入獨立指令與錯誤處理，於 README.md 說明輸出、摘要、限制及重跑方式。新增 `test/depth-anything.test.mjs`，以空 PATH 和絕對 Node 路徑驗證無 Python、缺引數與含空格路徑的失敗行為，確認非零狀態且未寫檔。
-- [ ] 2.2 在未安裝選用套件的環境執行 `npm run build && node --test test/depth-anything.test.mjs test/render.test.mjs`，確認既有渲染與預覽仍通過。
+- [ ] 2.2 在未安裝選用套件的環境執行 `npm run build && node --test test/depth-anything.test.mjs test/render.test.mjs`，確認既有渲染與預覽仍通過。在 `test/depth-anything.test.mjs` 另以 `DA_WEIGHTS` 啟用真實推論案例，將彩圖放在含空格的暫存路徑，解析成功 JSON 並核對輸入摘要與實際輸出尺寸。第 3.1 步須在選用環境重跑 `node --test test/depth-anything.test.mjs`，確認此案例通過且未跳過。
 
 ## 3. 本機權重驗收
 
