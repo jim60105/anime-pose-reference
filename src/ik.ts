@@ -87,8 +87,11 @@ export function localAngles(q: Quaternion, legacy: boolean): Vec {
   // Avoid Three's early gimbal-lock branch: replay needs the Z rotation near ±90°.
   const m = new Matrix4().makeRotationFromQuaternion(convert(q.clone(), legacy)).elements;
   const c = Math.hypot(m[0], m[4]);
-  const x = c > 1e-12 ? Math.atan2(-m[9], m[10]) : Math.atan2(m[6], m[5]);
   const z = c > 1e-12 ? Math.atan2(-m[4], m[0]) : 0;
+  // Undo the chosen Z before extracting X so cancellation cannot decouple the two angles.
+  const cos = Math.cos(z),
+    sin = Math.sin(z);
+  const x = Math.atan2(m[6] * cos + m[2] * sin, m[5] * cos + m[1] * sin);
   return [x, Math.atan2(m[8], c), z].map(MathUtils.radToDeg) as Vec;
 }
 
@@ -110,7 +113,13 @@ export function applyIK(
     const reference = requireNode(t.relativeTo);
     const q = rotation(reference);
     if (legacy) q.multiply(new Quaternion(0, 1, 0, 0));
-    const target = new Vector3(...t.offset).applyQuaternion(q).add(position(reference));
+    // Bound the intermediate cross products in quaternion rotation.
+    const size = Math.max(1, ...t.offset.map(Math.abs));
+    const target = new Vector3(...t.offset)
+      .divideScalar(size)
+      .applyQuaternion(q)
+      .multiplyScalar(size)
+      .add(position(reference));
     const scale = Math.max(...t.poleDirection.map(Math.abs));
     const [x, y, z] = t.poleDirection;
     const pole = new Vector3(x / scale, y / scale, z / scale).normalize().applyQuaternion(q);

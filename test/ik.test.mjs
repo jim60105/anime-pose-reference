@@ -76,7 +76,7 @@ test('rotated chest, VRM 0.x rest axes and extreme poles', () => {
 });
 test('XYZ retains nonzero roll near both singularities on two-meter links', () => {
   for (const legacy of [false, true])
-    for (const y of [-90, -89.99, 89.99, 90]) {
+    for (const y of [-90, -90 + 1e-10, -89.99, 89.99, 90 - 1e-10, 90]) {
       const nodes = rig();
       const q = localRotation([17, y, 64], legacy);
       nodes.leftUpperArm.quaternion.copy(q);
@@ -98,4 +98,11 @@ test('diagnostics respect final constrained joints and retain finite large error
   });
   const far = solve(rig(), [1e200, 0, 0]);
   assert.equal(diagnostics(far.measurements, { leftHand: [4, 0, 0] }, 0).leftWrist.errorM, 1e200);
+  const nodes = rig();
+  nodes.chest.rotation.y = Math.PI;
+  const rotated = solve(nodes, [1e308, 0, 0]);
+  const report = diagnostics(rotated.measurements, { leftHand: [-4, 0, 0] }, 0).leftWrist;
+  assert.equal(report.reachable, false);
+  assert.ok(Math.abs(report.targetM[0] / 1e308 + 1) < 1e-14);
+  assert.ok(Number.isFinite(report.errorM));
 });
