@@ -28,6 +28,8 @@
 
 `applyIK` 先將 AB 轉到新上段方向，更新子樹後再將 BC 轉到新下段方向。每步用 `Quaternion.setFromUnitVectors` 求最短世界旋轉，反向時採同一最小內積軸與原方向叉積作半圈軸。新局部旋轉為父世界旋轉的反旋轉乘世界增量再乘原世界旋轉。保留末端局部 FK。轉回文件時先反做 0.x 的 x、z 四元數分量變號，再轉 XYZ 度數，不四捨五入。以輸出角度重新套用兩節，避免儲存與渲染分歧。
 
+方向先逐分量除以最大絕對分量，再正規化，避免平方溢位或下溢。XYZ 回寫從局部旋轉矩陣 M 取 c = hypot(M11,M12)，Y = atan2(M13,c)。c > 1e-12 時取 X = atan2(−M23,M33)、Z = atan2(−M12,M11)，否則取 X = atan2(M32,M22)、Z = 0。避免 Three.js 預設分支在接近直角時提前捨棄 Z。
+
 ### 限制與輸出
 
 將 `check` 逐軸檢查抽到瀏覽器可用的 `src/limits.ts`，保留 `src/pose.ts` 讀檔與逐骨取代預設值。CLI 將同一份解析後限制與 `clamp` 傳入 `src/backend.ts` 的 `Job`。原 FK 檢查照舊；求解後只檢查新角度，警告依序附加至原陣列，CLI 成功回應取最終 `metadata.warnings`。截斷後不再迭代。`src/browser.ts` 共用原 FK 設定函式，完成後才呼叫 `vrm.update(0)`、更新蒙皮與邊界。`auto` 將目標同步加上場景 Y 修正量，`none` 加零。從最終原始 `joints` 取 `actualM`，與未縮短的 `targetM` 算歐氏距離。`info.ik` 為目標鍵對應 `{lengthsM:[a,b],reachable,targetM,actualM,errorM}`。
@@ -35,6 +37,8 @@
 僅正式渲染且目標非空時，`Output.resolved` 傳回已展開的完整 `Pose`，以限制處理後角度覆蓋鏈節，移除 `$schema`、`extends`、`ikTargets`、`handPreset`，保留相機、原始位移與貼地模式。CLI 透過 `save` 寫入 `resolved.json`。不在 `preview` 新增檔案，不更動 `projection.ts`、`reference.ts`、`occlusion.ts` 或工作行程協定以外的生命週期。
 
 ## Risks / Trade-offs
+
+模型約束可能在 `vrm.update(0)` 改寫原始骨骼。保留更新結果，幾何可達性不代表畫面中的關節必然命中。命中容差適用於原始鏈和正規化鏈位置一致、未受約束改寫的模型。
 
 最短旋轉保留 FK 對扭轉的影響，XYZ 等價角可能觸發不同軸限制。預設只警告，截斷後以實際誤差判斷。純 FK 只保證同模型、不另加截斷時重播；換模型應沿用目標重新求解。
 
