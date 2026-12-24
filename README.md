@@ -10,7 +10,9 @@
 
 ## 安裝與第一張圖
 
-使用 Node.js 24 以上與 npm。在專案根目錄執行以下命令。已有系統 Chromium 的 Linux 可略過瀏覽器下載，或設定 `ANIME_POSE_CHROMIUM` 為可執行檔完整路徑。
+使用 Node.js 24 以上與 npm。在專案根目錄執行以下命令。Linux 已安裝系統 Chromium 時，可略過瀏覽器下載。
+
+啟動新瀏覽器時，CLI 依序檢查 Playwright 預設路徑、`/usr/bin/chromium`、`/usr/bin/google-chrome`、`/usr/bin/chromium-browser`，使用第一個存在的執行檔。若要指定路徑，先停止常駐行程，再執行 `ANIME_POSE_CHROMIUM=/usr/bin/chromium-browser node dist/cli.js doctor`，查看 `executablePath`。指定的路徑若不存在，CLI 會報錯，不會改用其他瀏覽器。
 
 ```bash
 npm ci
