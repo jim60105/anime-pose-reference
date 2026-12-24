@@ -59,6 +59,7 @@ for (const mode of ['preview', 'render'] as const) {
     )
     .option('-o, --out <dir>', '輸出目錄', 'out/' + mode)
     .addOption(new Option('--style <style>').choices(['vrm', 'mannequin']).default('vrm'))
+    .addOption(new Option('--normal-x <direction>').choices(['right', 'left']).default('right'))
     .addOption(new Option('--normal-y <direction>').choices(['up', 'down']).default('up'))
     .action(async (file, opt) => {
       const { pose, warnings } = check(loadPose(file), opt.clamp, opt.limits);
@@ -68,6 +69,7 @@ for (const mode of ['preview', 'render'] as const) {
         pose: { ...pose, bones: expand(pose) },
         warnings,
         style: opt.style,
+        normalX: opt.normalX,
         normalY: opt.normalY,
       });
       if (!output) throw Error('缺少渲染結果');

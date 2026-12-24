@@ -78,7 +78,7 @@ ANIME_POSE_MODEL=characters/avatar.vrm npm run gallery -- "" out/check-2
 | render | color.png | 三點打光，vrm 保留材質，mannequin 為灰模 |
 | render | silhouette.png | 不透明純黑背景與純白前景 |
 | render | depth.png | 相機空間線性距離，變形頂點最近 255、最遠約 38、背景 0。被遮擋的極值可能不出現在成圖 |
-| render | normal.png | 視角 XYZ 編碼至 RGB，+Z 向相機。預設綠色向上，--normal-y down 可翻轉 |
+| render | normal.png | 視角 XYZ 對應 RGB，+Z 朝向相機。預設 `--normal-x right --normal-y up`（畫面右方、上方為正）。`--normal-x left` 只反轉前景紅色通道，不鏡射影像；可搭配 `--normal-y down` 反轉綠色通道。方向比對見 [HANDOFF 第 3 節](HANDOFF.md#3-比對法線方向)。 |
 | render | openpose.png、keypoints.json | OpenPose BODY_18 與左右手各 21 點。每點為 x、y 像素與有效旗標。遮擋不移除關節，缺失點標 0。估計的臉部點和指尖列於 estimated |
 | render | part_id.png | 依最大蒙皮權重分區，每個三角面採固定色，色表見 keypoints.json 的 palette |
 

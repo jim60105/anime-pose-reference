@@ -8,6 +8,7 @@ export type Job = {
   model: string;
   pose: Pose;
   style: 'vrm' | 'mannequin';
+  normalX: 'right' | 'left';
   normalY: 'up' | 'down';
   warnings: unknown[];
 };

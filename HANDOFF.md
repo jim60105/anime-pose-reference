@@ -119,18 +119,45 @@ JS
 2. 以正面圖檢查角色朝 +Z。在揮手姿勢檢查角色右手抬起及手指方向；用側視檢查腳底貼地與坐姿膝蓋彎曲，用俯視檢查叉腰時掌心朝向。若為 VRM 0.x，另外檢查轉向與手勢是否反轉。若模型比例或關節角度需修正，將 `extends` 衍生姿勢 JSON 存在該次目錄，保留內建基準；相機調整寫入衍生檔的 `camera`。先執行 `validate`，再以不同的輸出子目錄重跑 `preview` 或 `render`。
 3. 以彩圖核對原材質及頭髮；用彩圖和剪影對照透明邊，再從 `part_id.png` 檢查部位分界。若有 MToon 材質，檢查其材質效果。附註既有 alpha 門檻可能使半透明邊界與彩圖略有差異。結果與備註留在忽略目錄內，不提交模型、報告、衍生檔或影像。
 
-上方命令結束後，子 Shell 設定的 `ANIME_POSE_MODEL` 不再生效。重驗衍生姿勢或依第 3 節重算法線圖時，請在 `preview` 或 `render` 指令加上 `--model "$MODEL"`。第 3 節的 `out/yuna` 請換成上方印出的目錄下的 `render/`。
+上方命令結束後，子 Shell 設定的 `ANIME_POSE_MODEL` 不再生效。重驗衍生姿勢時，請在 `preview` 或 `render` 指令加上 `--model "$MODEL"`。第 3 節沿用 `MODEL`，另建目錄比對兩種姿勢。
 
 ## 3. 比對法線方向
 
-將 `out/yuna/color.png` 交給本機 NormalBaeDetector，將結果以原解析度、不裁切、RGB PNG 存成 `out/bae.png`。使用下列指令比較前景的三個軸。
+預設 `--normal-x right --normal-y up` 以畫面右方、上方為正。`--normal-x left` 只反轉前景法線的紅色通道，不會左右翻轉影像。請另記渲染選項，`keypoints.json` 不記錄 X 軸方向。
+
+這項診斷可略過，CI 不執行。先依第 2 節確認模型授權、讀取權限與忽略規則。開啟子 Shell，依序執行以下各段。暫存目錄採用短路徑，以免常駐行程的通訊端路徑過長。
 
 ```bash
-node scripts/compare-normal.mjs out/yuna out/bae.png
+export MODEL
+bash
+set -eu
+umask 077
+mkdir -p out
+run=$(mktemp -d out/normal.XXXXXXXX)
+git check-ignore -q "$run/probe.png"
+TMPDIR=$(mktemp -d /tmp/normal.XXXXXXXX)
+export TMPDIR
+p=wave-casual
+node dist/cli.js render "$p" --model "$MODEL" --out "$run/$p-base"
 ```
 
-- [ ] 檢查各軸 meanError 和 flippedError。若只有 Y 明顯偏向 flip，可用 `node dist/cli.js render wave-casual --normal-y down --out out/yuna-down` 再比一次。uncertain 表示誤差太接近，請換姿勢複核。若 X 或 Z 也反向，先核對檢測器輸出色序與座標系。
-- [ ] 工具只做方向診斷。雲端用程式產生的已知反向法線驗證比較器，未執行實際 NormalBaeDetector。
+用本機 NormalBaeDetector 處理 `"$run/$p-base/color.png"`，保留原解析度與構圖，以 RGB PNG 存為 `"$run/$p-bae.png"`。每次比對前，確認該次 `color.png` 的尺寸與解碼後的像素和偵測器輸入完全相同。若舊參考圖的輸入遺失或不同，請用本次彩圖重新產生參考圖。
+
+```bash
+node scripts/compare-normal.mjs "$run/$p-base" "$run/$p-bae.png"
+```
+
+若只有 X 建議 `flip`，改用 `left`，再與同一張參考圖比對：
+
+```bash
+node dist/cli.js render "$p" --model "$MODEL" --normal-x left --out "$run/$p-left"
+cmp "$run/$p-base/color.png" "$run/$p-left/color.png"
+node scripts/compare-normal.mjs "$run/$p-left" "$run/$p-bae.png"
+```
+
+預期 X 的 `meanError` 降低，建議改為 `keep`，Y、Z 誤差不變。若 Y 也建議 `flip`，可加上 `--normal-y down`，改用新目錄重算。若為 `uncertain`，請換姿勢複核；若 Z 反向或結果矛盾，先核對 RGB 色序、構圖與座標系。
+
+將 `p=wave-casual` 換成 `p=seated`，從設定姿勢開始重做，再以 `exit` 離開子 Shell。模型與權重留在本機原處，影像和報告留在忽略目錄。不要提交私人路徑、識別資訊或產物。結果只適用於這次方向診斷，不能推論其他 NormalBae 流程的預設方向或下游生成品質。
 
 ## 4. 驗收下游圖片
 
