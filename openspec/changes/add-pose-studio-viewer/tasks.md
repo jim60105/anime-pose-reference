@@ -7,7 +7,7 @@
 
 ## 2. 伺服器資料
 
-- [ ] 2.1 擴充 `src/studio/protocol.ts` 的 `Current` 與 `refresh()`，新增 `GET /runs/:id/model`。在 `test/studio-server.test.mjs` 測試模型位元組相同、未授權 401、未知 ID 404、模型移除後回傳 404，此時改寫姿勢檔仍會更新 `version` 且 `modelKey` 為 `null`，狀態不含模型目錄，以及自訂限制與 `clamp` 正確傳遞。執行 `npm run build && node --test test/studio-server.test.mjs`，全部通過。
+- [x] 2.1 擴充 `src/studio/protocol.ts` 的 `Current` 與 `refresh()`，新增 `GET /runs/:id/model`。在 `test/studio-server.test.mjs` 測試模型位元組相同、未授權 401、未知 ID 404、模型移除後回傳 404，此時改寫姿勢檔仍會更新 `version` 且 `modelKey` 為 `null`，狀態不含模型目錄，以及自訂限制與 `clamp` 正確傳遞。執行 `npm run build && node --test test/studio-server.test.mjs`，全部通過。
 
 ## 3. 3D 畫面
 
