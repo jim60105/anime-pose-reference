@@ -1,7 +1,7 @@
 # pose-studio Specification
 
 ## Purpose
-讓使用者從瀏覽器查看 AI 正在操作的姿勢與拍出的四視圖，並在三維空間中手動調整後交還給 AI。
+讓使用者從瀏覽器查看 AI 正在操作的姿勢與拍出的四視圖，並在三維空間中手動調整後交還給 AI 繼續處理。
 
 ## Requirements
 
