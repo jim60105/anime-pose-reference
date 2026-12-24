@@ -2,6 +2,7 @@ import { chromium, type Browser } from 'playwright';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import { root, type Pose } from './pose.js';
+import type { HandSkip, Side } from './reference.js';
 
 export type Job = {
   mode: 'preview' | 'render';
@@ -12,12 +13,29 @@ export type Job = {
   normalY: 'up' | 'down';
   warnings: unknown[];
   svgReference?: boolean;
+  handDetail?: boolean;
 };
 export type Output = {
   images: Record<string, string>;
-  svgs?: Partial<Record<'skeleton', string>>;
+  svgs?: Partial<Record<'skeleton' | `hand-${Side}`, string>>;
+  skippedHands?: Partial<Record<Side, HandSkip>>;
   metadata: Record<string, unknown>;
 };
+export function checkHandDetails({ images, svgs, skippedHands }: Output) {
+  if (!skippedHands) throw Error('缺少 --hand-detail 的略過資訊');
+  for (const side of ['left', 'right'] as const) {
+    const name = `hand-${side}` as const;
+    const reason = skippedHands[side];
+    if (reason === undefined) {
+      if (!images[name] || !svgs?.[name]) throw Error(`缺少 --hand-detail 的 ${name} 圖檔`);
+    } else if (
+      !['missing-wrist', 'insufficient-fingers', 'too-large'].includes(reason) ||
+      name in images ||
+      svgs?.[name] !== undefined
+    )
+      throw Error(`--hand-detail 的 ${name} 略過結果不符`);
+  }
+}
 export interface RenderBackend {
   info: Record<string, unknown>;
   render(job: Job): Promise<Output>;

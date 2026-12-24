@@ -84,21 +84,65 @@ export function buildGeometry(
   return { joints, edges };
 }
 
-export function serializeReference(
-  { joints, edges }: ReturnType<typeof buildGeometry>,
+type Geometry = ReturnType<typeof buildGeometry>;
+export type Side = keyof typeof handNames;
+export type HandSkip = 'missing-wrist' | 'insufficient-fingers' | 'too-large';
+type HandRect = { side: Side; x: number; y: number; width: number; height: number; scale: 4 };
+
+export function handRect(
+  { joints }: Geometry,
+  side: Side,
   w: number,
   h: number,
-) {
-  const lines = edges.map(
-    ({ a, b, width }) =>
-      `<g id="edge-${a.name}-${b.name}"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${width}"/></g>`,
-  );
-  const dots = Array.from(
-    joints.values(),
-    ({ name, x, y, radius, estimated }) =>
-      `<circle id="joint-${name}" cx="${x}" cy="${y}" r="${radius}"${estimated ? ' data-estimated="true"' : ''}/>`,
-  );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+): HandRect | HandSkip {
+  const names = handNames[side];
+  const wrist = joints.get(names[0]);
+  if (!wrist) return 'missing-wrist';
+  let minX = wrist.x,
+    maxX = wrist.x,
+    minY = wrist.y,
+    maxY = wrist.y,
+    hasRoot = false;
+  for (let i = 1; i < names.length; i++) {
+    const joint = joints.get(names[i]);
+    if (!joint) continue;
+    const { x, y, estimated } = joint;
+    if (handParent(i) === 0 && !estimated && (x !== wrist.x || y !== wrist.y)) hasRoot = true;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  if (!hasRoot) return 'insufficient-fingers';
+  const x = Math.max(0, Math.floor(minX) - 8);
+  const y = Math.max(0, Math.floor(minY) - 8);
+  const width = Math.min(w, Math.floor(maxX) + 9) - x;
+  const height = Math.min(h, Math.floor(maxY) + 9) - y;
+  if (width > 1024 || height > 1024) return 'too-large';
+  return { side, x, y, width, height, scale: 4 };
+}
+
+export function serializeReference({ joints, edges }: Geometry, w: number, h: number, crop?: HandRect) {
+  const names = crop && handNames[crop.side];
+  const { x: x0 = 0, y: y0 = 0, scale = 1 } = crop ?? {};
+  const bounds = crop
+    ? ` data-x="${x0}" data-y="${y0}" data-width="${crop.width}" data-height="${crop.height}" data-scale="${scale}"`
+    : '';
+  const lines = [];
+  for (const { a, b, width } of edges) {
+    if (names && (!names.includes(a.name) || !names.includes(b.name))) continue;
+    lines.push(
+      `<g id="edge-${a.name}-${b.name}"><line x1="${(a.x - x0) * scale}" y1="${(a.y - y0) * scale}" x2="${(b.x - x0) * scale}" y2="${(b.y - y0) * scale}" stroke-width="${width * scale}"/></g>`,
+    );
+  }
+  const dots = [];
+  for (const { name, x, y, radius, estimated } of joints.values()) {
+    if (names && !names.includes(name)) continue;
+    dots.push(
+      `<circle id="joint-${name}" cx="${(x - x0) * scale}" cy="${(y - y0) * scale}" r="${radius * scale}"${estimated ? ' data-estimated="true"' : ''}/>`,
+    );
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${bounds}>
 <g id="edges" stroke="#16265c" stroke-linecap="round">${lines.join('\n')}</g>
 <g id="joints" fill="#ff4724">${dots.join('\n')}</g>
 </svg>`;
