@@ -2,7 +2,7 @@
 
 ## 1. 姿勢判讀與自動測試
 
-- [ ] 1.1 將 `src/pose.ts` 的手勢展開規則移至 `src/hand.ts`，只用型別匯入姿勢定義。執行 `npm run build && node --test test/pose.test.mjs`，確認繼承與指骨覆寫仍通過。
+- [ ] 1.1 在 `src/prompt.ts` 實作頭向換算及指骨夾角判讀。在 `test/prompt.test.mjs` 以兩種 VRM 版本套用後的四元數、傾斜父骨及預設手形相同但靜止指骨不同的合成資料，確認相對頸部俯仰一致且手形依實際關節改變。執行 `npm run build && node --test test/prompt.test.mjs test/pose.test.mjs`，預期通過。
 - [ ] 1.2 依 design.md 在 `src/prompt.ts` 實作語意判讀與英文組句。在 `test/prompt.test.mjs` 用合成關節、正背面及滾轉相機測試投影側別、中心與畫外省略、肘膝角度、頭部俯仰、腳距、缺骨與指骨覆寫。執行 `npm run build && node --test test/prompt.test.mjs`，驗證語意及門檻，不比對整句。
 
 ## 2. 正式渲染與自動驗收
