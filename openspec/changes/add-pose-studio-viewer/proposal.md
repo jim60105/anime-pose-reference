@@ -16,6 +16,7 @@
 depends-on: add-pose-studio-server
 
 - 衝突：與 `add-pose-studio-saving` 都會修改 `src/studio/server.ts`、`src/studio/protocol.ts`，與最後三項都會修改 `src/studio/page.ts`，與 `add-studio-joint-rotation`、`add-studio-limb-dragging` 都會修改 `src/studio/viewport.ts`，須依序實作。
+- 衝突：`refine-studio-proportions` 會改變內建人偶的輸出，不可與本變更的重構前後比對同時實作。
 
 ## Capabilities
 
