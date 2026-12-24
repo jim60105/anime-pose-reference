@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
@@ -328,6 +328,10 @@ test('preview and render record runs only after success', { timeout: 120000 }, a
   writeFileSync(join(work, 'bad.json'), JSON.stringify({ ...pose, oops: 1 }));
   await assert.rejects(exec(['preview', 'bad.json', '-o', 'bad']), (e) => e.code > 0);
   await assert.rejects(exec(['preview', 'pose.json', '-m', 'missing.vrm', '-o', 'nomodel']), (e) => e.code > 0);
+  // The last output file cannot be written, so a record published any earlier would show up here.
+  mkdirSync(join(work, 'partial', 'report.json'), { recursive: true });
+  await assert.rejects(exec(['preview', 'pose.json', '-o', 'partial']), (e) => e.code > 0);
+  assert.ok(existsSync(join(work, 'partial', 'debug_sheet.png')));
   assert.equal(listRuns().length, 2);
   const blocked = join(work, 'blocked');
   writeFileSync(blocked, '');
