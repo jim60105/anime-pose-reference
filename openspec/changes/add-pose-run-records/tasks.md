@@ -6,7 +6,7 @@
 
 ## 2. 執行紀錄
 
-- [ ] 2.1 依「紀錄格式」新增 `src/runs.ts`。新增 `test/runs.test.mjs`，每項測試以暫存目錄設定 `ANIME_POSE_STUDIO_DIR`，涵蓋寫入與讀回、同一 `mode` 達 21 筆時只移除該 `mode` 最舊一筆、由新到舊排序、略過損壞的 `run.json`、拒絕含 `../` 的 ID、目錄不存在時回傳空陣列、`image` 與參數不一致時拋錯。執行 `npm run build && node --test test/runs.test.mjs`，全部通過。
+- [x] 2.1 依「紀錄格式」新增 `src/runs.ts`。新增 `test/runs.test.mjs`，每項測試以暫存目錄設定 `ANIME_POSE_STUDIO_DIR`，涵蓋寫入與讀回、同一 `mode` 達 21 筆時只移除該 `mode` 最舊一筆、由新到舊排序、略過損壞的 `run.json`、拒絕含 `../` 的 ID、目錄不存在時回傳空陣列、`image` 與參數不一致時拋錯。執行 `npm run build && node --test test/runs.test.mjs`，全部通過。
 
 ## 3. CLI 接入
 
