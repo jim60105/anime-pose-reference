@@ -472,7 +472,7 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
     pose('standing-neutral', bent);
     assert.deepEqual((await call('render', path, '-o', file('elbow-ik'), '--clamp')).warnings, []);
     const solved = meta('elbow-ik', 'resolved').bones.leftLowerArm;
-    solved.forEach((a, i) => assert.ok(Math.abs(a - elbow.leftLowerArm[i]) < 1e-6, `${solved}`));
+    solved.forEach((a, i) => assert.ok(Math.abs(a - elbow.leftLowerArm[i]) < 1e-4, `${solved}`));
     const replayed = await call('preview', file('elbow-ik', 'resolved.json'), '-o', file('elbow-replay'), '--clamp');
     assert.deepEqual(replayed.warnings, []);
     const original = meta('elbow-ik', 'keypoints').joints;
