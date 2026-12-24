@@ -2,7 +2,7 @@
 
 ## 1. 姿勢來源
 
-- [ ] 1.1 依 `design.md` 的「姿勢來源」在 `src/pose.ts` 新增 `PoseSource`、`locatePose`、`parseSource`、`readSource`，改寫 `readPose` 與 `loadPose`。在 `test/pose.test.mjs` 以暫存父子文件測試：`path` 為實際路徑、`raw` 保留原欄位順序、只改父姿勢時 `version` 改變、內容不變時 `version` 相同，並保留既有循環繼承測試。執行 `npm run build && node --test test/pose.test.mjs`，全部通過。
+- [x] 1.1 依 `design.md` 的「姿勢來源」在 `src/pose.ts` 新增 `PoseSource`、`locatePose`、`parseSource`、`readSource`，改寫 `readPose` 與 `loadPose`。在 `test/pose.test.mjs` 以暫存父子文件測試：`path` 為實際路徑、`raw` 保留原欄位順序、只改父姿勢時 `version` 改變、內容不變時 `version` 相同，並保留既有循環繼承測試。執行 `npm run build && node --test test/pose.test.mjs`，全部通過。
 
 ## 2. 執行紀錄
 
