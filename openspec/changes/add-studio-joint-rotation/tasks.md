@@ -2,8 +2,8 @@
 
 ## 1. 角度與狀態
 
-- [ ] 1.1 在 `src/ik.ts` 新增 `nearestAngles`，在 `src/edits.ts` 新增 `editedAngles`。在 `test/ik.test.mjs` 以固定種子的隨機角度測試兩種 VRM 版本：四元數一致、可還原 Y 超過 90 度的原角度、跨越正負 180 度時不跳動。另測左肘 `[0, -120, -4]` 經 `localRotation`、`localAngles`、`editedAngles` 後維持原值，啟用 `clamp` 時也不被截斷。執行 `npm run build && node --test test/ik.test.mjs`，全部通過。
-- [ ] 1.2 新增 `src/studio/state.ts`。新增 `test/studio-editing.test.mjs`，測試復原、重做、新步驟清除重做，以及空歷程的復原不改變狀態。執行 `npm run build && node --test test/studio-editing.test.mjs`，全部通過。
+- [x] 1.1 在 `src/ik.ts` 新增 `nearestAngles`，在 `src/edits.ts` 新增 `editedAngles`。在 `test/ik.test.mjs` 以固定種子的隨機角度測試兩種 VRM 版本：四元數一致、可還原 Y 超過 90 度的原角度、跨越正負 180 度時不跳動。另測左肘 `[0, -120, -4]` 經 `localRotation`、`localAngles`、`editedAngles` 後維持原值，啟用 `clamp` 時也不被截斷。執行 `npm run build && node --test test/ik.test.mjs`，全部通過。
+- [x] 1.2 新增 `src/studio/state.ts`。新增 `test/studio-editing.test.mjs`，測試復原、重做、新步驟清除重做，以及空歷程的復原不改變狀態。執行 `npm run build && node --test test/studio-editing.test.mjs`，全部通過。
 
 ## 2. 旋轉
 

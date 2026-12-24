@@ -95,6 +95,30 @@ export function localAngles(q: Quaternion, legacy: boolean): Vec {
   return [x, Math.atan2(m[8], c), z].map(MathUtils.radToDeg) as Vec;
 }
 
+/**
+ * Picks the XYZ angles of the same rotation nearest to `previous`, so small edits never jump to the
+ * other representation or by a full turn. Rx(x) Ry(y) Rz(z) equals Rx(x + 180) Ry(180 - y) Rz(z + 180);
+ * each axis of both options is moved by whole turns towards `previous`, then the smaller total
+ * absolute difference wins and ties keep the first option.
+ */
+export function nearestAngles(angles: Vec, previous: Vec): Vec {
+  const wrap = (a: number) => a - 360 * Math.round(a / 360);
+  const near = (v: Vec): Vec => {
+    const [x, y, z] = v.map((a, i) => previous[i] + wrap(a - previous[i]));
+    // At Y = ±90 only x + sign(y)·z is determined (localAngles then reports z = 0), so the
+    // change of that sum is split evenly to stay next to the previous x and z.
+    if (Math.abs(Math.cos(MathUtils.degToRad(y))) >= 1e-6) return [x, y, z];
+    const s = Math.sign(Math.sin(MathUtils.degToRad(y)));
+    const d = wrap(x + s * z - (previous[0] + s * previous[2]));
+    return [previous[0] + d / 2, y, previous[2] + (s * d) / 2];
+  };
+  const [x, y, z] = angles;
+  const first = near([x, y, z]);
+  const second = near([x + 180, 180 - y, z + 180]);
+  const cost = (v: Vec) => v.reduce((sum, a, i) => sum + Math.abs(a - previous[i]), 0);
+  return cost(second) < cost(first) ? second : first;
+}
+
 type Measurement = { key: Key; target: Vector3; lengthsM: number[]; reachable: boolean };
 export function applyIK(
   targets: NonNullable<Pose['ikTargets']>,
