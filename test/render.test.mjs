@@ -138,7 +138,13 @@ async function checkReference(page, folder) {
   // Outside that one-pixel fringe the original color must be bit-identical.
   for (let i = 0; i < mask.length; i += 4) {
     if (overlay.data.readUInt32BE(i) === color.readUInt32BE(i)) continue;
-    assert.ok([-640, 0, 640].some((row) => [-1, 0, 1].some((dx) => mask[i + 3 + 4 * (row + dx)])));
+    const x = (i / 4) % overlay.width;
+    const y = Math.floor(i / 4 / overlay.width);
+    let covered = false;
+    for (let row = Math.max(0, y - 1); row <= Math.min(overlay.height - 1, y + 1); row++)
+      for (let col = Math.max(0, x - 1); col <= Math.min(overlay.width - 1, x + 1); col++)
+        if (mask[4 * (row * overlay.width + col) + 3]) covered = true;
+    assert.ok(covered, `Unexpected background change at ${x},${y}`);
   }
   for (const side of ['leftHand', 'rightHand']) {
     const [, x, y] = result.dots.find(([id]) => id === 'joint-' + side);
