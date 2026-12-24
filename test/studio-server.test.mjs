@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { get } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -10,7 +19,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { connectBackend } from '../dist/backend.js';
-import { readSource } from '../dist/pose.js';
+import { expand, loadLimits, readSource, root } from '../dist/pose.js';
 import { newRun, recordRun } from '../dist/runs.js';
 import { startStudio } from '../dist/studio/server.js';
 
@@ -36,7 +45,7 @@ function png(seed) {
 }
 let seed = 0;
 /** Records a run like the CLI does; waits a little so ids never share a millisecond. */
-async function record(file, mode = 'preview', version) {
+async function record(file, mode = 'preview', version, options = {}) {
   await sleep(5);
   let source;
   try {
@@ -56,6 +65,7 @@ async function record(file, mode = 'preview', version) {
     clamp: false,
     limitsFile: null,
     image,
+    ...options,
   });
   const data = png(++seed % 5);
   recordRun(run, data);
@@ -267,6 +277,11 @@ test('state follows the newest record, its pose file and its parents', async (t)
     version: readSource(a).version,
     sheet: { runId: sheetA.id, version: sheetA.version },
     model: 'sample.vrm',
+    pose: readSource(a).pose,
+    presetBones: {},
+    limits: loadLimits(),
+    clamp: false,
+    modelKey: null,
   });
   assert.deepEqual(state.runs, [
     {
@@ -338,6 +353,107 @@ test('state follows the newest record, its pose file and its parents', async (t)
     String(revisions),
   );
   assert.ok(events.states.every((s) => s.instance === initial.instance));
+});
+
+test('model route, limits, clamp and hand presets for the 3D view', async (t) => {
+  const dir = isolate();
+  const studio = await startStudio({ host: '127.0.0.1', port: 0 });
+  t.after(() => studio.close());
+  const { base, token, cookie } = access(studio);
+  const events = await watch(base + '/events', cookie);
+  t.after(() => events.close());
+  const models = join(dir, 'private-models');
+  mkdirSync(models);
+  const model = join(models, 'avatar.vrm');
+  copyFileSync(join(root, 'models/studio.vrm'), model);
+  const limitsFile = join(dir, 'limits.json');
+  writeFileSync(limitsFile, JSON.stringify({ leftUpperArm: { z: [-30, 30] } }));
+  const pose = writePose(dir, 'model-pose', {
+    camera,
+    handPreset: { right: 'fist' },
+    bones: { rightIndexProximal: [0, 0, 5] },
+  });
+  const { run } = await record(pose, 'preview', undefined, { model, clamp: true, limitsFile });
+  let state = await events.until((s) => s.current?.runId === run.id);
+  const current = state.current;
+  assert.equal(typeof current.modelKey, 'string');
+  assert.match(current.modelKey, /^[0-9a-f]{16}$/);
+  assert.equal(current.clamp, true);
+  assert.deepEqual(current.limits, loadLimits(limitsFile));
+  assert.deepEqual(current.limits.leftUpperArm, { z: [-30, 30] });
+  assert.deepEqual(current.pose, readSource(pose).pose);
+  // Presets exclude the explicit bones, which stay in pose.bones for the page to clamp first.
+  const source = readSource(pose).pose;
+  assert.deepEqual(current.presetBones, JSON.parse(JSON.stringify(expand({ ...source, bones: {} }))));
+  assert.ok(current.presetBones.rightIndexDistal);
+  assert.deepEqual(current.pose.bones.rightIndexProximal, [0, 0, 5]);
+  assert.ok(!JSON.stringify(state).includes(models), 'state never names the model directory');
+
+  // The model is served byte for byte, only with authorization and only for listed records.
+  const url = `${base}/runs/${run.id}/model`;
+  const response = await fetch(url, { headers: { cookie } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(response.headers.get('content-disposition'), null);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(Number(response.headers.get('content-length')), bytes.length);
+  assert.ok(bytes.equals(readFileSync(model)));
+  assert.equal((await fetch(url + '?k=' + current.modelKey, { headers: { cookie } })).status, 200);
+  for (const headers of [{}, { cookie: `pose_studio_${studio.port}=${'x'.repeat(43)}` }]) {
+    const denied = await fetch(url, { headers });
+    assert.equal(denied.status, 401);
+    assert.ok(!(await denied.text()).includes(models));
+  }
+  assert.equal((await fetch(url + '?token=wrong')).status, 401);
+  assert.equal((await fetch(url + '?token=' + token)).status, 200);
+  for (const path of [
+    '/runs/2026-01-01T00-00-00-000Z-00000000/model',
+    '/runs/..%2F..%2Fpackage.json/model',
+    '/runs/%E0%A4%A/model',
+  ])
+    assert.equal((await fetch(base + path, { headers: { cookie } })).status, 404, path);
+
+  // A removed model gives 404 and a null key, while pose edits keep updating the state.
+  rmSync(model);
+  state = await events.until((s) => s.current.modelKey === null);
+  assert.equal(state.error, null);
+  const missing = await fetch(url, { headers: { cookie } });
+  assert.equal(missing.status, 404);
+  assert.ok(!(await missing.text()).includes(models));
+  writeFileSync(
+    pose,
+    JSON.stringify({ schemaVersion: '1.0', id: 'model-pose', camera, description: 'edited' }),
+  );
+  state = await events.until((s) => s.current.version !== current.version);
+  assert.equal(state.current.version, readSource(pose).version);
+  assert.equal(state.current.modelKey, null);
+  assert.deepEqual(state.current.presetBones, {});
+  assert.equal(state.error, null);
+  assert.ok(!JSON.stringify(state).includes(models));
+
+  // Restoring the model brings the key back; replacing it changes the key.
+  copyFileSync(join(root, 'models/studio.vrm'), model);
+  state = await events.until((s) => s.current.modelKey !== null);
+  const restored = state.current.modelKey;
+  writeFileSync(model, Buffer.concat([readFileSync(model), Buffer.alloc(4)]));
+  state = await events.until((s) => s.current.modelKey !== null && s.current.modelKey !== restored);
+
+  // A broken pose keeps the last valid pose, but its model key still follows the file.
+  writeFileSync(pose, '{"schemaVersion": ');
+  state = await events.until((s) => s.error !== null);
+  assert.match(state.error, /姿勢檔無法讀取/);
+  rmSync(model);
+  state = await events.until((s) => s.current.modelKey === null);
+  assert.equal(state.current.poseId, 'model-pose');
+  writeFileSync(pose, JSON.stringify({ schemaVersion: '1.0', id: 'model-pose', camera }));
+  await events.until((s) => s.error === null);
+
+  // An unreadable limits file follows the same rule as an unreadable pose file.
+  rmSync(limitsFile);
+  state = await events.until((s) => s.error !== null);
+  assert.match(state.error, /角度限制檔無法讀取/);
+  assert.equal(state.current.poseId, 'model-pose');
+  assert.deepEqual(state.current.limits, current.limits);
 });
 
 test('an unreadable record directory is reported without stopping the server', async (t) => {

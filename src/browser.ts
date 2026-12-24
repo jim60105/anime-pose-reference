@@ -5,10 +5,8 @@ declare global {
   }
 }
 import * as T from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { VRMLoaderPlugin, VRMUtils, type VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
 import { assignParts, material, palette, type Pass } from './materials.js';
-import { canvas, project, png, type Joints } from './projection.js';
+import { canvas, project, png } from './projection.js';
 import { classifyGeometry, handRect, serializeReference } from './reference.js';
 import {
   capturePass,
@@ -18,9 +16,9 @@ import {
   type Evidence,
 } from './occlusion.js';
 import { sheet } from './sheet.js';
-import type { Bone, Pose, Vec } from './pose.js';
-import { applyIK, diagnostics, localRotation } from './ik.js';
-import { checkAngles, fitAngles } from './limits.js';
+import type { Pose } from './pose.js';
+import { diagnostics } from './ik.js';
+import { loadAvatar, poseAvatar } from './stage.js';
 
 window.renderPose = async ({
   pose,
@@ -35,69 +33,16 @@ window.renderPose = async ({
   handDetail,
   skeletonOcclusion,
 }) => {
-  const loader = new GLTFLoader().register((p) => new VRMLoaderPlugin(p));
-  const gltf = await loader.loadAsync('/avatar.vrm');
-  const vrm: VRM = gltf.userData.vrm;
-  if (!vrm?.humanoid) throw Error('需要 VRM 1.0 或 0.x 人形模型');
-  VRMUtils.rotateVRM0(vrm);
-  const scene = new T.Scene();
-  scene.add(vrm.scene, new T.HemisphereLight(0xfffaff, 0xd5dbe2, 1.25));
-  for (const [x, y, z, power] of [
-    [3, 5, 4, 2.1],
-    [-4, 2, 2, 0.9],
-    [1, 4, -4, 2.3],
-  ]) {
-    const light = new T.DirectionalLight(0xffffff, power);
-    light.position.set(x, y, z);
-    scene.add(light);
-  }
-  const missingBones: string[] = [];
-  const legacy = vrm.meta.metaVersion === '0';
-  function applyBones(bones: Pose['bones']) {
-    for (const [name, angles] of Object.entries(bones)) {
-      const node = vrm.humanoid.getNormalizedBoneNode(name as Bone);
-      if (!node) {
-        missingBones.push(name);
-        continue;
-      }
-      node.quaternion.copy(localRotation(angles, legacy));
-    }
-  }
-  applyBones(pose.bones);
-  vrm.scene.position.add(new T.Vector3(...pose.hipsOffset));
-  let solution: ReturnType<typeof applyIK> | undefined;
-  if (pose.ikTargets && Object.keys(pose.ikTargets).length) {
-    scene.updateMatrixWorld(true);
-    solution = applyIK(pose.ikTargets, (name) => vrm.humanoid.getNormalizedBoneNode(name), legacy);
-    for (const [bone, angles] of Object.entries(solution.bones))
-      solution.bones[bone as Bone] = fitAngles(angles, limits[bone as Bone]);
-    warnings.push(...checkAngles(solution.bones, limits, clamp));
-    applyBones(solution.bones);
-  }
-  vrm.update(0);
-  scene.updateMatrixWorld(true);
-  const meshes = new Map<T.Mesh, T.Material | T.Material[]>();
-  vrm.scene.traverseVisible((node) => {
-    if (node instanceof T.Mesh) {
-      node.frustumCulled = false;
-      meshes.set(node, node.material);
-      if (node instanceof T.SkinnedMesh) node.skeleton.update();
-      assignParts(node, vrm);
-    }
-  });
-  const box = new T.Box3().setFromObject(vrm.scene, true);
-  if (box.isEmpty()) throw Error('模型沒有幾何資料');
-  const shift = pose.grounding === 'auto' ? -box.min.y : 0;
-  if (pose.grounding === 'auto') {
-    vrm.scene.position.y -= box.min.y;
-    box.translate(new T.Vector3(0, -box.min.y, 0));
-    scene.updateMatrixWorld(true);
-  }
-  const joints: Joints = {};
-  for (const name of Object.values(VRMHumanBoneName)) {
-    const node = vrm.humanoid.getRawBoneNode(name);
-    if (node) joints[name] = node.getWorldPosition(new T.Vector3()).toArray() as Vec;
-  }
+  const avatar = await loadAvatar('/avatar.vrm');
+  const { vrm, scene } = avatar;
+  for (const mesh of avatar.meshes) assignParts(mesh, vrm);
+  const posed = poseAvatar(avatar, pose, { limits, clamp });
+  warnings.push(...posed.warnings);
+  const { joints, shift, solution, missingBones } = posed;
+  const box = posed.box!;
+  const meshes = new Map<T.Mesh, T.Material | T.Material[]>(
+    avatar.meshes.map((mesh) => [mesh, mesh.material]),
+  );
   const head = vrm.humanoid.getRawBoneNode('head')!;
   const {
     position,

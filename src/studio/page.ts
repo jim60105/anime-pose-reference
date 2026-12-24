@@ -1,5 +1,6 @@
 // Read-only studio page: follows the server state over SSE and only writes text through textContent.
 import type { PublicRun, StudioState } from './protocol.js';
+import { createViewport } from './viewport.js';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector(selector) as T;
 const connection = $<HTMLParagraphElement>('#connection');
@@ -19,6 +20,9 @@ const latestButton = $<HTMLButtonElement>('#latest');
 const runList = $<HTMLOListElement>('#runs');
 const dialog = $<HTMLDialogElement>('#zoom');
 const zoomImage = $<HTMLImageElement>('#zoom-image');
+const fingersButton = $<HTMLButtonElement>('#fingers');
+// Failures are shown inside the 3D area only; the rest of the page keeps working.
+const viewport = createViewport($<HTMLDivElement>('#stage'));
 
 // The token is only needed once; the cookie set with the page authorizes later requests.
 if (new URLSearchParams(location.search).has('token'))
@@ -121,6 +125,12 @@ function render() {
   renderRuns(runs);
 }
 
+fingersButton.addEventListener('click', () => {
+  const visible = fingersButton.getAttribute('aria-pressed') !== 'true';
+  fingersButton.setAttribute('aria-pressed', String(visible));
+  viewport.setFingers(visible);
+});
+
 // A failed image load is retried on the next state, which arrives at least on every reconnect.
 shot.addEventListener('error', () => delete shot.dataset.run);
 latestButton.addEventListener('click', () => {
@@ -170,6 +180,8 @@ function connect() {
     if (latest && state.instance === latest.instance && state.revision < latest.revision) return;
     latest = state;
     render();
+    if (state.current) viewport.show(state.current).catch(() => {});
+    else viewport.clear(state.runs.length === 0);
   });
   events.addEventListener('error', () => {
     if (events !== source) return;
