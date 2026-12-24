@@ -30,6 +30,17 @@
     </section>
     <div class="layout">
       <main id="viewport">
+        <h2 class="visually-hidden">3D 姿勢</h2>
+        <div class="toolbar">
+          <button type="button" id="fingers" data-testid="fingers" aria-pressed="false">顯示手指</button>
+          <p class="hint">拖曳旋轉，右鍵或雙指拖曳平移，滾輪或雙指縮放</p>
+        </div>
+        <div id="stage" class="stage-host"></div>
+        <p class="legend">
+          <span class="swatch left"></span>角色左側 <span class="swatch right"></span>角色右側
+        </p>
+      </main>
+      <aside class="side">
         <figure class="shot">
           <figcaption>
             <span id="history-tag" class="tag" hidden>歷次紀錄</span>
@@ -41,10 +52,10 @@
             <span id="shot-empty">尚無四視圖</span>
           </button>
         </figure>
-      </main>
-      <aside class="history" aria-labelledby="history-heading">
-        <h2 id="history-heading">歷次紀錄</h2>
-        <ol id="runs"></ol>
+        <section class="history" aria-labelledby="history-heading">
+          <h2 id="history-heading">歷次紀錄</h2>
+          <ol id="runs"></ol>
+        </section>
       </aside>
     </div>
     <dialog id="zoom" aria-label="放大圖片">

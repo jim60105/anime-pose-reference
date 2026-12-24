@@ -124,12 +124,131 @@ h1 {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
   gap: 24px;
   align-items: start;
 }
 
 #viewport {
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 2rem;
+  margin-bottom: 8px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+#fingers {
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#fingers[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.stage {
+  position: relative;
+  height: clamp(360px, 72vh, 860px);
+  overflow: hidden;
+  border: 1px solid #c9d3d4;
+  border-radius: 4px;
+  background: #f4f7f6;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.markers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.markers circle {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.markers .left {
+  fill: var(--left);
+}
+
+.markers .right {
+  fill: var(--right);
+}
+
+.markers .center {
+  fill: var(--ink);
+}
+
+.stage-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  outline: 1px solid #c9d3d4;
+}
+
+.swatch.left {
+  background: var(--left);
+}
+
+.swatch.right {
+  margin-left: 8px;
+  background: var(--right);
+}
+
+.side {
+  display: grid;
+  gap: 24px;
   min-width: 0;
 }
 
@@ -290,5 +409,9 @@ dialog form button {
 
   .pose-id {
     font-size: 1.375rem;
+  }
+
+  .stage {
+    height: min(70vh, 560px);
   }
 }
