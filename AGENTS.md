@@ -1,10 +1,41 @@
-# 專案維護
+# anime-pose-reference 維護指南
 
-- 先閱讀 `openspec/specs/`。改動公開行為先建立 OpenSpec change，記錄 proposal、design、specs 和 tasks。實作後驗證並歸檔。
-- 以繁體中文維護說明。保留 OpenSpec 結構標題、SHALL 和 WHEN/THEN。
-- 修改 `src/pose.ts` 後用 `npm run build` 重建 Schema。不要手改產物或覆蓋私人模型。
-- 以 `npm test` 檢查程式與規格。修改內建姿勢或人偶後執行 `npm run gallery` 並確認五個視圖檔。避免將私人模型的輸出納入版本管理。
-- 操作與修姿流程見 `.agents/skills/anime-pose-reference/SKILL.md`，本機模型和下游校準見 `HANDOFF.md`。
+這套 Linux 命令列工具可離線調整 VRM 角色姿勢並擷取畫面。可編輯的骨架、手部特寫與遮擋標記都對齊原始彩圖，供 AI 輔助描繪 SVG。驗收時直接比對參考圖，無須使用圖像生成服務。
+
+## 變更流程
+
+先讀 [OpenSpec 主規格](openspec/specs/)。若要改變公開行為，先執行 `npx openspec new change <name>`，依 `npx openspec status --change <name>` 建立提案、設計、差異規格與工作清單。實作通過 `npm test` 後，執行 `npx openspec archive <name>` 歸檔，再以 `npm run spec` 驗證主規格。
+
+說明文件與規格用臺灣正體中文，保留 OpenSpec 結構標題及 `SHALL`、`WHEN`、`THEN`。程式碼註解與 Git 提交訊息用英文。TypeScript 採嚴格模式與 NodeNext，匯入本機模組時使用 `.js` 副檔名。依 `.prettierrc` 使用單引號，行寬設為 105。
+
+## 程式架構與座標
+
+- `src/pose.ts` 以 Zod 4 定義姿勢格式。修改格式時從這裡產生型別與 JSON Schema。繼承姿勢時，新的旋轉向量會取代全部三軸，明確指定的指骨角度優先於手勢預設值。
+- `src/cli.ts` 透過 `src/worker.ts` 呼叫 `src/backend.ts`。Playwright 可重用 Chromium，但每次渲染都要在獨立頁面載入模型。`src/browser.ts` 以 Three.js 與 `@pixiv/three-vrm` 操作正規化骨骼。角色面向 +Z，+Y 向上，左右以角色為準。
+- `src/projection.ts` 與 `src/reference.ts` 共用關節投影。各通道須沿用同一相機與解析度。手部特寫從原圖裁切後放大四倍，沿用 `src/occlusion.ts` 根據原圖深度與部位判定的骨段。證據不足時保留 `unknown`。
+
+## 建置與驗證
+
+在專案根目錄使用 Node.js 24 以上版本執行 `npm ci`。若系統沒有 Chromium，執行 `npx playwright install chromium`。
+
+- `npm run build` 會編譯程式、打包瀏覽器程式碼，並執行 `src/generate.ts` 編譯後的程式來重建 `schemas/pose.v1.schema.json` 和 `models/studio.vrm`。請修改來源，勿手改產物。
+- `npm test` 會重新建置、執行 Node.js 測試與無頭渲染測試，再嚴格驗證 OpenSpec。若只測姿勢輸入，建置後執行 `node --test test/pose.test.mjs`。
+- 修改內建姿勢或人偶後，取消設定 `ANIME_POSE_MODEL`，再執行 `npm run gallery`。逐一檢查 `previews/` 下五張四視圖的構圖與關節方向。
+- 更換瀏覽器或驅動設定後，先停止常駐行程，再執行 `node dist/cli.js doctor`。以 `renderer` 判斷實際使用的渲染器，`backend` 僅表示成功的啟動方式。
+
+## 描線參考圖與私人模型
+
+預設使用內建 Studio 人偶。依[修姿流程](.agents/skills/anime-pose-reference/SKILL.md)檢查四視圖與 `report.json`，再用相同的模型和相機輸出參考圖。
+
+```sh
+node dist/cli.js validate wave-casual
+node dist/cli.js preview wave-casual --out out/check
+node dist/cli.js render wave-casual --svg-reference --hand-detail --skeleton-occlusion --out out/reference
+```
+
+`--skeleton-occlusion` 須搭配至少一種骨架輸出。重跑時舊檔可能留在目錄內，請依成功回應的 `files` 和 `skippedHands` 核對本次結果。圖層對齊與手部座標換算見 [README](README.md#在彩圖上編輯骨架)。
+
+僅使用已獲授權、來源可信且內嵌資源的本機 VRM。私人模型留在專案外或 `characters/`，勿覆寫原檔。預覽與正式渲染都用 `--model` 指定同一檔案。衍生姿勢、影像與報告存入 Git 忽略的 `out/`，勿提交私人路徑、模型或產物。
 
 <!-- CODEGRAPH_START -->
 ## CodeGraph

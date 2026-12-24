@@ -2,7 +2,7 @@
 
 以 JSON 調整 VRM 姿勢，先看四視圖，再輸出同一相機的繪圖參考圖。Linux 無頭 CLI，採用方案 A，透過 TypeScript、Zod 4、Three.js、@pixiv/three-vrm 與 Playwright Chromium 實作。附可重建的 [Studio 關節人偶](models/README.md)，可直接離線試姿。
 
-[揮手輸出範例](examples/wave-casual/) · [本機交接](HANDOFF.md) · [修姿流程](.agents/skills/anime-pose-reference/SKILL.md) · [OpenSpec](openspec/specs/) · [JSON Schema](schemas/pose.v1.schema.json)
+[揮手輸出範例](examples/wave-casual/) · [修姿流程](.agents/skills/anime-pose-reference/SKILL.md) · [OpenSpec](openspec/specs/) · [JSON Schema](schemas/pose.v1.schema.json)
 
 | 彩圖 | 深度 | 法線 | 剪影 | 骨架 | 部位 |
 | --- | --- | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ ANIME_POSE_MODEL=characters/avatar.vrm npm run gallery -- "" out/check-2
 | render | color.png | 三點打光，vrm 保留材質，mannequin 為灰模 |
 | render | silhouette.png | 不透明純黑背景與純白前景 |
 | render | depth.png | 相機空間線性距離，變形頂點最近 255、最遠約 38、背景 0。被遮擋的極值可能不出現在成圖 |
-| render | normal.png | 視角 XYZ 對應 RGB，+Z 朝向相機。預設 `--normal-x right --normal-y up`（畫面右方、上方為正）。`--normal-x left` 只反轉前景紅色通道，不鏡射影像；可搭配 `--normal-y down` 反轉綠色通道。方向比對見 [HANDOFF 第 3 節](HANDOFF.md#3-比對法線方向)。 |
+| render | normal.png | 視角 XYZ 對應 RGB，+Z 朝向相機。預設 `--normal-x right --normal-y up`（畫面右方、上方為正）。`--normal-x left` 只反轉前景紅色通道，不鏡射影像；可搭配 `--normal-y down` 反轉綠色通道。 |
 | render | openpose.png、keypoints.json | OpenPose BODY_18 與左右手各 21 點。每點為 x、y 像素與有效旗標。遮擋不移除關節，缺失點標 0。估計的臉部點和指尖列於 estimated |
 | render | part_id.png | 依最大蒙皮權重分區，每個三角面採固定色，色表見 keypoints.json 的 palette |
 
