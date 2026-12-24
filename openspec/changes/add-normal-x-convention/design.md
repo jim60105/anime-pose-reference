@@ -20,7 +20,7 @@
 
 ## Risks / Trade-offs
 
-- 兩種方向若對調，互補測試仍會通過。用剪影每列最左與最右的前景像素檢查預設方向，排除單像素列，右側平均紅色值應較高。另確認前景含明顯偏離 127.5 的樣本。只對反轉通道允許 1 階量化誤差。
+- 兩種方向若對調，互補測試仍會通過。利用同一視角的 `depth.png`（近亮遠暗）檢查預設方向。取水平相鄰三點皆屬前景、深度值嚴格遞減且兩端相差 2 至 10 階的樣本，另取對稱的遞增樣本，排除平面與明顯遮擋邊界。兩組都須有樣本，遞減組中心像素的平均紅色值應高於遞增組。只對反轉通道允許 1 階量化誤差。
 - 既有 `again` 測試也改變材質樣式。另以相同 `vrm` 樣式逐組比較，避免把材質差異歸因於法線設定。建置後用新的 `TMPDIR` 啟動常駐行程，避免沿用舊版瀏覽器程式。
 
 ## 人工審閱清單（README.md、HANDOFF.md 第 3 節）
@@ -29,7 +29,7 @@
 
 ### 選用的本機比對
 
-沿用第 2 節的模型授權、忽略規則與權限檢查。設定 `MODEL` 後，在已忽略的 `out/` 下以 `umask 077`、`run=$(mktemp -d out/normal.XXXXXXXX)` 建立新目錄，設定 `export TMPDIR="$PWD/$run"`，限用於本次子 Shell。分別設定 `p=wave-casual` 和 `p=seated`，各執行一次下列流程：
+沿用第 2 節的模型授權、忽略規則與權限檢查。設定 `MODEL` 後，在子 Shell 依序執行 `set -eu`、`umask 077`、`mkdir -p out`、`run=$(mktemp -d out/normal.XXXXXXXX)`、`export TMPDIR="$PWD/$run"`。分別設定 `p=wave-casual` 和 `p=seated`，各執行一次下列流程：
 
 1. 執行 `node dist/cli.js render "$p" --model "$MODEL" --out "$run/$p-base"`。本機使用已備妥的 NormalBaeDetector 處理該目錄的 `color.png`，保留原解析度與構圖，以 RGB PNG 存為 `"$run/$p-bae.png"`。
 2. 執行 `node scripts/compare-normal.mjs "$run/$p-base" "$run/$p-bae.png"`。若只有 X 建議 `flip`，執行 `node dist/cli.js render "$p" --model "$MODEL" --normal-x left --out "$run/$p-left"`，再執行 `node scripts/compare-normal.mjs "$run/$p-left" "$run/$p-bae.png"`。
