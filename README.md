@@ -2,7 +2,7 @@
 
 以 JSON 調整 VRM 姿勢，先看四視圖，再輸出同一相機的繪圖參考圖。Linux 無頭 CLI，採用方案 A，透過 TypeScript、Zod 4、Three.js、@pixiv/three-vrm 與 Playwright Chromium 實作。附可重建的 [Studio 關節人偶](models/README.md)，可直接離線試姿。
 
-[揮手輸出範例](examples/wave-casual/) · [本機交接](HANDOFF.md) · [修姿流程](SKILL.md) · [OpenSpec](openspec/specs/) · [JSON Schema](schemas/pose.v1.schema.json)
+[揮手輸出範例](examples/wave-casual/) · [本機交接](HANDOFF.md) · [修姿流程](.agents/skills/anime-pose-reference/SKILL.md) · [OpenSpec](openspec/specs/) · [JSON Schema](schemas/pose.v1.schema.json)
 
 | 彩圖 | 深度 | 法線 | 剪影 | 骨架 | 部位 |
 | --- | --- | --- | --- | --- | --- |
