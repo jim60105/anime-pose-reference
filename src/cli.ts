@@ -179,7 +179,8 @@ cli
     if (!['127.0.0.1', 'localhost', '::1'].includes(host))
       console.error(
         `警告：--host ${host} 讓其他電腦也能連線，但連線未加密，同網段可能竊聽權杖。` +
-          `請只在可信網路使用，或改走 SSH 通道：ssh -L ${studio.port}:127.0.0.1:${studio.port} 主機`,
+          `請只在可信網路使用，或不加 --host 重新啟動，再改走 SSH 通道：` +
+          `ssh -L ${studio.port}:127.0.0.1:${studio.port} 主機`,
       );
     print({ host: studio.host, port: studio.port, urls: studio.urls });
   });

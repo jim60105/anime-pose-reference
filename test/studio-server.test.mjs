@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { connect, createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -388,7 +388,7 @@ function startCli(t, args, env = {}) {
   let stdout = '';
   let stderr = '';
   const exit = new Promise((resolve) =>
-    child.on('exit', (code, signal) => resolve({ code, signal, stdout, stderr })),
+    child.on('close', (code, signal) => resolve({ code, signal, stdout, stderr })),
   );
   const ready = new Promise((resolve) => {
     child.stdout.on('data', (chunk) => {
@@ -435,8 +435,15 @@ test('studio command prints its URLs and stops cleanly on signals', async (t) =>
   assert.equal(wide.host, '0.0.0.0');
   const localUrl = wide.urls.find((url) => url.startsWith(`http://127.0.0.1:${wide.port}/?token=`));
   assert.ok(localUrl, JSON.stringify(wide.urls));
-  assert.ok(wide.urls.every((url) => /^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/\?token=/.test(url)));
-  assert.match(open.stderr(), /警告.*未加密/);
+  const external = Object.values(networkInterfaces())
+    .flat()
+    .filter((item) => item.family === 'IPv4' && !item.internal)
+    .map((item) => item.address);
+  const token = new URL(localUrl).searchParams.get('token');
+  assert.deepEqual(
+    wide.urls,
+    [...new Set(['127.0.0.1', ...external])].map((h) => `http://${h}:${wide.port}/?token=${token}`),
+  );
   const wideEvents = await watch(
     localUrl.replace(/\/\?token=.*/, '/events'),
     `pose_studio_${wide.port}=${new URL(localUrl).searchParams.get('token')}`,
@@ -446,6 +453,18 @@ test('studio command prints its URLs and stops cleanly on signals', async (t) =>
   const stopped = await deadline(open.exit, 5000, 'SIGINT exit');
   assert.equal(stopped.code, 0);
   assert.equal(stopped.signal, null);
+  assert.match(stopped.stderr, /警告.*未加密/);
+});
+
+test('studio command defaults to port 4178 on 127.0.0.1', async () => {
+  const { stdout } = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [cli, 'studio', '--help']);
+    let stdout = '';
+    child.stdout.on('data', (chunk) => (stdout += chunk));
+    child.on('close', (code) => resolve({ code, stdout }));
+  });
+  assert.match(stdout, /--host <host>.*\(default: "127\.0\.0\.1"\)/);
+  assert.match(stdout, /--port <port>.*\(default: "4178"\)/);
 });
 
 test('studio command rejects bad options and busy ports', async (t) => {
@@ -549,22 +568,57 @@ test('web page follows the studio state in a browser', async (t) => {
   assert.equal(await shownImage(), `/runs/${firstA.id}/image`);
   assert.equal(await page.getByText('歷次紀錄', { exact: true }).first().isVisible(), true);
   assert.equal(await page.locator('#history-tag').isVisible(), true);
+  // A new record while viewing history updates the pose but keeps the picked image.
+  const sheetB2 = (await record(b)).run;
+  await page.locator(`[data-testid="run"][data-run="${sheetB2.id}"]`).waitFor({ timeout: 2000 });
+  assert.equal(await shownImage(), `/runs/${firstA.id}/image`);
   const latest = page.getByRole('button', { name: '返回最新' });
   await latest.click();
   assert.equal(await page.locator('#history-tag').isVisible(), false);
-  assert.equal(await shownImage(), `/runs/${sheetB.id}/image`);
+  assert.equal(await shownImage(), `/runs/${sheetB2.id}/image`);
+  const sheetB3 = (await record(b)).run;
+  await page.waitForFunction(
+    (id) => document.querySelector('[data-testid="sheet"] img').src.includes(id),
+    sheetB3.id,
+    { timeout: 2000 },
+  );
 
   // The zoom dialog opens from the keyboard, closes with Escape and restores focus.
   await page.getByTestId('sheet').focus();
   await page.keyboard.press('Enter');
   await page.locator('dialog#zoom[open]').waitFor({ timeout: 2000 });
-  assert.equal(
-    await page.evaluate(() => document.querySelector('#zoom img').src.includes(location.origin)),
-    true,
-  );
+  const zoomed = () =>
+    page.evaluate(
+      () =>
+        document.querySelector('#zoom img').src ===
+        document.querySelector('[data-testid="sheet"] img').src,
+    );
+  assert.equal(await zoomed(), true);
   await page.keyboard.press('Escape');
   await page.locator('dialog#zoom').waitFor({ state: 'hidden', timeout: 2000 });
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.testid), 'sheet');
+  await page.getByTestId('sheet').click();
+  await page.locator('dialog#zoom[open]').waitFor({ timeout: 2000 });
+  assert.equal(await zoomed(), true);
+  await page.keyboard.press('Escape');
+  await page.locator('dialog#zoom').waitFor({ state: 'hidden', timeout: 2000 });
+
+  // A pose with only a render says there is no sheet, and its color image opens from the history.
+  const d = writePose(dir, 'pose-d', { camera });
+  const colorD = (await record(d, 'render')).run;
+  await text(page, 'pose-id', 'pose-d');
+  assert.equal(await page.locator('#shot-empty').textContent(), '尚無四視圖');
+  assert.equal(await page.getByTestId('sheet').isDisabled(), true);
+  await page.locator(`[data-testid="run"][data-run="${colorD.id}"]`).click();
+  await loaded();
+  assert.equal(await shownImage(), `/runs/${colorD.id}/image`);
+  await latest.click();
+  assert.equal(await page.locator('#shot-empty').isVisible(), true);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset.run),
+    colorD.id,
+    'focus stays on the record that was shown',
+  );
 
   // Restarting on the same port: the old tab asks for the new URL, then recovers once a new tab
   // authorizes, accepting the new instance even though its revision is smaller.

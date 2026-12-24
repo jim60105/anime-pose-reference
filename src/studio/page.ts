@@ -32,7 +32,7 @@ const time = new Intl.DateTimeFormat('zh-TW', {
   hourCycle: 'h23',
 });
 const describe = (run: PublicRun) =>
-  `${sources[run.source]} · ${modes[run.mode]} · ${time.format(new Date(run.createdAt))}`;
+  `${run.poseId} · ${sources[run.source]} · ${modes[run.mode]} · ${time.format(new Date(run.createdAt))}`;
 const imageUrl = (id: string) => '/runs/' + encodeURIComponent(id) + '/image';
 
 let latest: StudioState | null = null;
@@ -124,9 +124,12 @@ function render() {
 // A failed image load is retried on the next state, which arrives at least on every reconnect.
 shot.addEventListener('error', () => delete shot.dataset.run);
 latestButton.addEventListener('click', () => {
+  const previous = selected;
   selected = null;
   render();
-  zoomButton.focus();
+  // The current sheet may not exist (render-only pose); keep focus on the record that was shown.
+  if (!zoomButton.disabled) zoomButton.focus();
+  else runList.querySelector<HTMLButtonElement>(`[data-run="${CSS.escape(previous ?? '')}"]`)?.focus();
 });
 zoomButton.addEventListener('click', () => {
   if (!shot.src) return;
