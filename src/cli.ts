@@ -50,7 +50,9 @@ input('validate')
     print(check(loadPose(file), opt.clamp, opt.limits));
   });
 for (const mode of ['preview', 'render'] as const) {
-  input(mode)
+  const command = input(mode);
+  if (mode === 'render') command.option('--svg-reference', '輸出可編輯的骨架 SVG 與彩圖疊圖');
+  command
     .description(mode === 'preview' ? '產生四視圖與報告' : '輸出六通道與關節座標')
     .option(
       '-m, --model <file>',
@@ -71,17 +73,27 @@ for (const mode of ['preview', 'render'] as const) {
         style: opt.style,
         normalX: opt.normalX,
         normalY: opt.normalY,
+        svgReference: opt.svgReference,
       });
       if (!output) throw Error('缺少渲染結果');
+      const svg = output.svgs?.skeleton;
+      if (opt.svgReference && (!svg || !output.images['skeleton-overlay']))
+        throw Error('缺少 --svg-reference 的骨架或合成圖');
       mkdirSync(opt.out, { recursive: true });
+      const files: string[] = [];
+      function save(name: string, data: string | Buffer) {
+        writeFileSync(join(opt.out, name), data);
+        files.push(name);
+      }
       for (const [name, data] of Object.entries(output.images))
-        writeFileSync(join(opt.out, name + '.png'), Buffer.from(data, 'base64'));
+        save(name + '.png', Buffer.from(data, 'base64'));
+      if (opt.svgReference && svg) save('skeleton.svg', svg);
       const metadata = mode === 'preview' ? 'report.json' : 'keypoints.json';
-      writeFileSync(join(opt.out, metadata), json(output.metadata));
+      save(metadata, json(output.metadata));
       print({
         id: pose.id,
         dir: resolve(opt.out),
-        files: [...Object.keys(output.images).map((n) => n + '.png'), metadata],
+        files,
         warnings,
         info,
       });

@@ -11,8 +11,13 @@ export type Job = {
   normalX: 'right' | 'left';
   normalY: 'up' | 'down';
   warnings: unknown[];
+  svgReference?: boolean;
 };
-export type Output = { images: Record<string, string>; metadata: Record<string, unknown> };
+export type Output = {
+  images: Record<string, string>;
+  svgs?: Partial<Record<'skeleton', string>>;
+  metadata: Record<string, unknown>;
+};
 export interface RenderBackend {
   info: Record<string, unknown>;
   render(job: Job): Promise<Output>;

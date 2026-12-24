@@ -84,6 +84,20 @@ ANIME_POSE_MODEL=characters/avatar.vrm npm run gallery -- "" out/check-2
 
 資料通道不做色調映射或抗鋸齒。透明混合材質以 alpha 門檻近似，MToon 外框只保留在原材質彩圖。半透明髮絲和輪廓邊緣可能與彩圖略有差異。
 
+### 在彩圖上編輯骨架
+
+```sh
+node dist/cli.js render wave-casual --svg-reference -o out/svg-pose-reference
+```
+
+`render` 加上 `--svg-reference` 後，除了原有六張圖與 `keypoints.json`，還會輸出合成圖 `skeleton-overlay.png` 和透明圖層 `skeleton.svg`。可搭配 `--style`、`--normal-x`、`--normal-y` 使用。`preview` 不接受這個選項。
+
+將 SVG 以原尺寸疊在 `color.png` 上，對齊左上角。兩者的寬高相同，座標以像素為單位，X 向右、Y 向下。在 `edges` 群組選取骨段（例如 `edge-leftLowerArm-leftHand`），或在上方的 `joints` 群組選取關節（例如 `joint-leftHand`）。左右以角色為準，手臂和手指共用同一個腕點。
+
+估算點帶有 `data-estimated="true"`。缺失、深度無效或超出畫面的點與相連骨段會略過，不跨點補線。邊界上的點會保留，超出畫布的筆畫則會裁切。骨架標示關節中心，不判斷遮擋，也不一定貼合衣物輪廓。
+
+重跑會覆寫同名檔案，保留這次未選用的舊檔。請以成功回應的 `files` 確認本次產物。若缺少指定結果，或 SVG 序列化、解碼、寫檔失敗，指令會以非零狀態結束，可能留下部分檔案。
+
 ## 姿勢庫
 
 | 站姿 | 坐姿 | 回頭 | 揮手 | 叉腰 |
