@@ -62,7 +62,7 @@ test('doctor fails on a missing override or an empty installation', () => {
 
 test('Lavapipe receives both architectures in either discovery order', () => {
   for (const files of [[i686, x64], [x64, i686]]) {
-    const icds = ['intel.json', ...files, 'lvp.txt'];
+    const icds = ['intel.json', ...files, 'not-lvp.json', 'lvp.txt'];
     const { attempts, info } = doctor({ icds, renderers: [null, 'Mesa llvmpipe'] }, inherited);
     assert.deepEqual(attempts.map((a) => a.angle), ['vulkan', 'vulkan']);
     assert.deepEqual(attempts[0].drivers, ['/first', '/legacy']);
