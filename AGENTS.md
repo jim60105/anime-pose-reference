@@ -43,7 +43,7 @@
 
 - `npm run build` 會編譯程式、打包瀏覽器程式碼，並執行 `src/generate.ts` 編譯後的程式來重建 `schemas/pose.v1.schema.json` 和 `models/studio.vrm`。請修改原始檔，勿直接編輯產生的檔案。
 - `npm test` 會重新建置、執行 Node.js 測試與無頭渲染測試，再嚴格驗證 OpenSpec。若只測姿勢輸入，建置後執行 `node --test test/pose.test.mjs`。
-- 修改內建姿勢或人偶後，取消設定 `ANIME_POSE_MODEL`，再執行 `npm run gallery`。逐一檢查 `previews/` 下五張四視圖的構圖與關節方向。
+- 修改內建姿勢或人偶後，取消設定 `ANIME_POSE_MODEL`，再執行 `npm run gallery`。逐一檢查 `previews/` 下受影響姿勢（含以 `extends` 繼承它的姿勢）的 PNG 四視圖構圖與關節方向。PNG 由 Git 忽略，依[開發與規格](docs/development.md)把受影響姿勢轉成 AVIF 後只提交這些 AVIF。
 - 更換瀏覽器或驅動設定後，先停止常駐行程，再執行 `node dist/cli.js doctor`。以 `renderer` 判斷實際使用的渲染器，而 `backend` 僅表示成功的啟動方式。
 
 ## 描線參考圖與私人模型

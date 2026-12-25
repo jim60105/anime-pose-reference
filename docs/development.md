@@ -9,7 +9,7 @@ npm run spec
 npx openspec list --specs
 ```
 
-`npm test` 會重新建置程式、Schema 和測試人偶，執行單元測試與無頭整合測試，最後以嚴格模式檢查 OpenSpec。若只想測試姿勢輸入，可在建置後執行 `node --test test/pose.test.mjs`。未指定自訂模型時，`npm run gallery` 會重建[姿勢庫](pose/library.md)的預覽圖。
+`npm test` 會重新建置程式、Schema 和測試人偶，執行單元測試與無頭整合測試，最後以嚴格模式檢查 OpenSpec。若只想測試姿勢輸入，可在建置後執行 `node --test test/pose.test.mjs`。未指定自訂模型時，`npm run gallery` 會重建[姿勢庫](pose/library.md)的預覽圖。圖庫輸出的 PNG 由 Git 忽略，儲存庫只提交 AVIF。執行圖庫前先以 `rm -f previews/*.png` 清除舊的 PNG，以免已刪除或改名的姿勢留下舊圖。重建後，在 `previews/` 目錄內以 [format-converter.sh](https://github.com/jim60105/sd-image-format-converter) 轉換受影響姿勢的圖片，例如 `format-converter.sh 'wave-casual.png' .avif`。以 `extends` 繼承所改姿勢的其他姿勢也算受影響；人偶、光源或渲染程式改變時，以 `'*.png'` 轉換全部圖片。這支工具需要 ImageMagick 與 ExifTool 12.81 以上版本，它會覆寫同名的 AVIF，並對每個檔案印出可以忽略的 `Warning: No writable tags set`。刪除內建姿勢時，一併刪除 `previews/` 下同名的 PNG 與 AVIF。
 
 ## 行為規格
 
@@ -25,4 +25,4 @@ python3 -m http.server 3000 --directory docs
 
 新增頁面時，在 `docs/_sidebar.md` 加入連結。側邊欄的連結以 `/` 開頭，頁面之間則使用相對路徑，讓連結在 GitHub 上也能開啟。
 
-文件中的範例圖取自 GitHub 上 `master` 分支的 `examples/` 與 `previews/`，由 jsDelivr 提供。重建圖片並推送後，網站會在 CDN 快取更新後顯示新圖。
+文件中的範例圖取自 GitHub 上 `master` 分支的 `examples/` 與 `previews/`，由 jsDelivr 提供。重建圖片（預覽圖須轉成 AVIF）並推送後，網站會在 CDN 快取更新後顯示新圖。
