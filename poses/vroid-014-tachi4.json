@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-014-tachi4",
+  "description": "VRoid 姿勢集 014_Tachi4：上身轉向右側，左手叉在腰前，右臂垂在身後。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "relaxed",
+    "right": "relaxed"
+  },
+  "bones": {
+    "hips": [9.107, -18.909, -2.41],
+    "spine": [2.216, -13.439, 4.127],
+    "chest": [-15.407, -14.047, -0.091],
+    "upperChest": [-12.401, -1.38, 3.428],
+    "neck": [17.537, 17.011, 1.216],
+    "head": [12.909, 14.249, 1.029],
+    "leftShoulder": [20.007, 14.132, -13.179],
+    "leftUpperArm": [47.779, 11.038, -42.321],
+    "leftLowerArm": [23.628, -118.991, -0.001],
+    "leftHand": [6.112, -14.541, 45.402],
+    "rightShoulder": [19.386, -1.753, 8.716],
+    "rightUpperArm": [4.739, 5.11, 55.015],
+    "rightLowerArm": [-8.295, 0, 0.001],
+    "rightHand": [-0.32, -10.955, -3.343],
+    "leftUpperLeg": [-17.432, 2.274, 9.233],
+    "leftLowerLeg": [22.992, 1.061, -2.645],
+    "leftFoot": [-8.347, -1.17, -1.728],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-23.506, 4.275, 15.455],
+    "rightLowerLeg": [39.532, 23.666, -14.591],
+    "rightFoot": [3.125, 0.283, 4.392],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}

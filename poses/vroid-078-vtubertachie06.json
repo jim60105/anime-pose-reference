@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-078-vtubertachie06",
+  "description": "VRoid 姿勢集 078_VTuberTachie06：雙臂往兩側斜下張開，以左腳站立，右膝往前抬起。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "relaxed",
+    "right": "relaxed"
+  },
+  "bones": {
+    "hips": [7.099, -2.538, -8.983],
+    "spine": [4.327, 9.791, 6.039],
+    "chest": [-12.855, 7.584, 8.654],
+    "upperChest": [-11.048, 3.853, 7.26],
+    "neck": [8.959, -4.775, -6.509],
+    "head": [3.947, -3.759, -0.367],
+    "leftShoulder": [20.007, -14.132, -3.018],
+    "leftUpperArm": [0.294, -9.522, -53.667],
+    "leftLowerArm": [-18.16, 0, -0.001],
+    "leftHand": [-38.459, -27.508, 7.305],
+    "rightShoulder": [19.432, 4.229, 6.609],
+    "rightUpperArm": [1.957, 5.494, 37.006],
+    "rightLowerArm": [-13.569, 0, 0.001],
+    "rightHand": [-25.488, 14.415, -27.821],
+    "leftUpperLeg": [-8.998, 1.58, 5.103],
+    "leftLowerLeg": [0.365, -2.061, 0.013],
+    "leftFoot": [6.05, -4.711, -4.236],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-35.858, 2.812, 21.654],
+    "rightLowerLeg": [59.548, 18.942, -21.519],
+    "rightFoot": [4.818, 3.496, -8.452],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}
