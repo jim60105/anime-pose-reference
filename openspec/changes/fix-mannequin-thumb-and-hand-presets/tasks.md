@@ -17,7 +17,7 @@
 
 - [x] 3.1 依 D4 更新 `models/README.md`。驗證：`grep -n "45 度" models/README.md` 有一行結果。
 - [x] 3.2 執行 `npm test`，依 D5 處理手部幾何造成的失敗。驗證：`npm test` 全部通過，且除了 D3 指定替換的 `rightRingDistal` 斷言之外，`git diff` 中沒有放寬的容差、刪除的斷言或新增的 `skip`。
-- [ ] 3.3 依 D4 以 `env -u ANIME_POSE_MODEL` 執行 `npm run gallery` 並重新產生 `examples/wave-casual/`。驗證：`git status --short previews/ examples/` 只列出既有檔案的修改（五張預覽圖與 `examples/wave-casual/` 的八個檔案），沒有新增檔案。
+- [x] 3.3 依 D4 以 `env -u ANIME_POSE_MODEL` 執行 `npm run gallery` 並重新產生 `examples/wave-casual/`。驗證：`git status --short previews/ examples/` 只列出既有檔案的修改（五張預覽圖與 `examples/wave-casual/` 的八個檔案），沒有新增檔案。
 
 ## 4. 人工審查
 
