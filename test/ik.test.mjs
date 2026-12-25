@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Object3D, Vector3 } from 'three';
-import { applyIK, diagnostics, localAngles, localRotation, solveTwoBone } from '../dist/ik.js';
+import { editedAngles } from '../dist/edits.js';
+import {
+  applyIK,
+  diagnostics,
+  localAngles,
+  localRotation,
+  nearestAngles,
+  solveTwoBone,
+} from '../dist/ik.js';
 import { fitAngles } from '../dist/limits.js';
 import { loadLimits } from '../dist/pose.js';
 
@@ -182,4 +190,95 @@ test('equivalent angles fit joint limits without changing the rotation', () => {
   const legal = fitAngles([-160, 0, 0], { x: [0, 120] });
   same(legal, [-160, 0, 0], false);
   assert.equal(excess(legal, { x: [0, 120] }), 0);
+});
+
+test('edited angles stay on the branch nearest to the previous value', () => {
+  let seed = 0xa11e;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const uniform = (lo, hi) => lo + random() * (hi - lo);
+  const same = (a, b, legacy) =>
+    assert.ok(
+      Math.abs(localRotation(a, legacy).dot(localRotation(b, legacy))) >= 1 - 1e-12,
+      `${a} vs ${b}`,
+    );
+  const close = (a, b, tolerance, label) =>
+    a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= tolerance, `${label}: ${a} vs ${b}`));
+  const limits = loadLimits();
+  let wide = 0;
+  for (const legacy of [false, true])
+    for (let n = 0; n < 10000; n++) {
+      // Y avoids the singular band here; exact ±90 is covered below.
+      let y = uniform(-179, 179);
+      if (Math.abs(Math.abs(y) - 90) < 1) y += 2;
+      // Every third sample sits next to ±180 on X or Z to cross the wrap-around.
+      const edge = () => (random() < 0.5 ? -1 : 1) * uniform(178, 180);
+      const input = [
+        n % 3 === 0 ? edge() : uniform(-180, 180),
+        y,
+        n % 3 === 1 ? edge() : uniform(-180, 180),
+      ];
+      const solved = localAngles(localRotation(input, legacy), legacy);
+      // Same rotation, and the original branch comes back even when |Y| > 90.
+      const back = nearestAngles(solved, input);
+      same(back, solved, legacy);
+      close(back, input, 1e-6, 'recover');
+      if (Math.abs(y) > 90) wide++;
+      // A small step from `input` never jumps by a full turn or to the other branch.
+      const step = input.map((a) => a + uniform(-2, 2));
+      const moved = nearestAngles(localAngles(localRotation(step, legacy), legacy), input);
+      close(moved, step, 1e-6, 'step');
+    }
+  assert.ok(wide > 5000);
+
+  // At Y = ±90 only x ± z is defined; the split stays next to the previous X and Z.
+  for (const legacy of [false, true])
+    for (const previous of [
+      [0, -90, -4],
+      [12, 90, 30],
+      [-170, 90, 175],
+    ]) {
+      const solved = localAngles(localRotation(previous, legacy), legacy);
+      close(nearestAngles(solved, previous), previous, 1e-6, 'lock');
+      const turned = [previous[0] + 3, previous[1], previous[2] - 1];
+      const result = nearestAngles(localAngles(localRotation(turned, legacy), legacy), previous);
+      same(result, turned, legacy);
+      close(result, previous, 3, 'lock step');
+      for (const clamp of [false, true]) {
+        const edited = editedAngles('neck', solved, previous, limits, clamp);
+        close(edited, previous, 1e-3, `lock edited ${clamp}`);
+      }
+    }
+
+  // The elbow from the design keeps its angles; clamping has nothing to cut.
+  const elbow = [0, -120, -4];
+  for (const legacy of [false, true]) {
+    const solved = localAngles(localRotation(elbow, legacy), legacy);
+    assert.ok(Math.abs(solved[1] + 60) < 1e-6, `${solved}`);
+    for (const clamp of [false, true])
+      assert.deepEqual(editedAngles('leftLowerArm', solved, elbow, limits, clamp), elbow);
+  }
+
+  // Composition with fitAngles: starting from fitted IK angles, a small rotation keeps the fitted
+  // branch, so no false warning appears and clamping does not jump.
+  for (const legacy of [false, true]) {
+    const solved = localAngles(localRotation(elbow, legacy), legacy);
+    const fitted = fitAngles(solved, limits.leftLowerArm);
+    assert.deepEqual(editedAngles('leftLowerArm', fitted, fitted, limits, true), elbow);
+    const turned = localAngles(localRotation([1, -121.5, -3], legacy), legacy);
+    const edited = editedAngles('leftLowerArm', turned, fitted, limits, true);
+    close(edited, [1, -121.5, -3], 1e-3, 'fitted step');
+    // Inside the limits, so clamping changed nothing.
+    assert.deepEqual(editedAngles('leftLowerArm', turned, fitted, limits, false), edited);
+  }
+
+  // Clamping cuts the stored value; rounding keeps three decimals and never yields -0.
+  assert.deepEqual(editedAngles('head', [0, 100, 0], [0, 80, 0], limits, true), [0, 85, 0]);
+  assert.deepEqual(editedAngles('head', [0, 100, 0], [0, 80, 0], limits, false), [0, 100, 0]);
+  assert.deepEqual(editedAngles('head', [-0.0001, 1.23456, 0], [0, 0, 0], limits, false), [0, 1.235, 0]);
+  assert.ok(!Object.is(editedAngles('head', [-0.0001, 0, 0], [0, 0, 0], limits, false)[0], -0));
 });

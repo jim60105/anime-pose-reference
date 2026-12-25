@@ -1,7 +1,8 @@
 // Applies manual bone edits to a pose document. Bundled into the web page as well, so it may only
 // import types from pose.ts, which depends on node:fs.
-import { chains } from './ik.js';
-import type { Pose } from './pose.js';
+import { chains, nearestAngles } from './ik.js';
+import { checkAngles } from './limits.js';
+import type { Bone, Limits, Pose, Vec } from './pose.js';
 
 export type TargetKey = keyof typeof chains;
 
@@ -35,4 +36,23 @@ export function applyEdits(
     );
   // Cloned so callers can change the result without touching the inputs.
   return structuredClone(result);
+}
+
+/**
+ * The angles to store for a manual edit of `bone`: the representation nearest to `previous`, rounded
+ * to three decimals, then checked against the limits and clamped when `clamp` is set. Every edited
+ * angle goes through here, in this order, so the 3D view and the saved file always agree.
+ */
+export function editedAngles(
+  bone: Bone,
+  angles: Vec,
+  previous: Vec,
+  limits: Limits,
+  clamp: boolean,
+): Vec {
+  // `|| 0` turns -0 into 0.
+  const rounded = nearestAngles(angles, previous).map((a) => Math.round(a * 1000) / 1000 || 0) as Vec;
+  const bones: Pose['bones'] = { [bone]: rounded };
+  checkAngles(bones, limits, clamp);
+  return bones[bone]!;
 }
