@@ -1,10 +1,10 @@
 # Tasks
 
-第 1、3、4 組可自動驗證，只需要專案根目錄的 `npm ci` 與可用的 Chromium。第 2 組需要使用者本機的 `/tmp/pose`（52 份 `.vroidpose`，只讀取，不修改、不提交）；目錄不存在或不足 52 份時停止並請使用者提供，不跳過。執行 CLI 或測試時取消設定 `ANIME_POSE_MODEL`，並把 `ANIME_POSE_STUDIO_DIR` 指向暫存目錄。不修改 design.md Non-Goals 列出的檔案；使用者尚未核准提交的 `SKILL.md` 修改**已經在索引中**（`git status --short` 顯示 `M  SKILL.md`），保持原樣，不提交、不還原、不移出索引。因此提交本變更時一律以明確路徑提交，例如 `git commit -s -F - -- src/pose.ts test/pose.test.mjs ...`，不可只執行 `git add` 加上不帶路徑的 `git commit`。1.1、1.2、3.2 的 `git diff --numstat` 檢查比對的是工作目錄與索引，須在暫存或提交這些檔案之前執行。
+第 1、3、4 組可自動驗證，只需要專案根目錄的 `npm ci` 與可用的 Chromium。第 2 組需要使用者本機的 `/tmp/pose`（52 份 `.vroidpose`，只讀取，不修改、不提交）；目錄不存在或不足 52 份時停止並請使用者提供，不跳過。執行 CLI 或測試時取消設定 `ANIME_POSE_MODEL`，並把 `ANIME_POSE_STUDIO_DIR` 指向暫存目錄。不修改 design.md Non-Goals 列出的檔案，包括已在 `40fe038` 提交的 `SKILL.md`。1.1、1.2、3.2 的 `git diff --numstat` 檢查比對的是工作目錄與索引，須在暫存或提交這些檔案之前執行。
 
 ## 1. 預設限制與測試
 
-- [ ] 1.1 依 design.md D1 修改 `src/pose.ts` 的 `defaults` 迴圈中 `LowerLeg` 與 `LowerArm` 兩行，並依 D3 修改 `test/pose.test.mjs`（第 91、92 行改為三行斷言，在 `relative inheritance, presets, override and limits` 測試之後新增 `default limits for knee flexion, shin twist and elbow flexion` 測試）。驗證：`npm run build && node --test test/pose.test.mjs` 全部通過；`git diff --numstat -- src/` 只列出 `src/pose.ts`，且新增與刪除各 2 行。
+- [ ] 1.1 依 design.md D1 修改 `src/pose.ts` 的 `defaults` 迴圈中 `LowerLeg` 與 `LowerArm` 兩行，並依 D3 修改 `test/pose.test.mjs`（第 91、92 行改為對完整警告與截斷值的斷言，在 `relative inheritance, presets, override and limits` 測試之後新增 `default limits for knee flexion, shin twist and elbow flexion` 測試）。驗證：`npm run build && node --test test/pose.test.mjs` 全部通過；`git diff --numstat -- src/` 只列出 `src/pose.ts`，且新增與刪除各 2 行。
 - [ ] 1.2 依 D3 把 `test/render.test.mjs` 第 776 行的 `leftLowerLeg: [150, 0, 0]` 改為 `leftLowerLeg: [170, 0, 0]`。驗證：`env -u ANIME_POSE_MODEL ANIME_POSE_STUDIO_DIR="$(mktemp -d)" node --test test/render.test.mjs` 全部通過；`git diff --numstat -- test/render.test.mjs` 為新增與刪除各 1 行。
 
 ## 2. 已提交的 VRoid 姿勢（需要本機 `/tmp/pose`）
@@ -62,7 +62,7 @@
 
 ## 4. 整合
 
-- [ ] 4.1 執行 `env -u ANIME_POSE_MODEL ANIME_POSE_STUDIO_DIR="$(mktemp -d)" npm test`。驗證：建置、全部 Node.js 測試與 `openspec validate --all --strict` 通過；`git status --short` 除了 `SKILL.md` 與本變更修改的 `src/pose.ts`、`test/pose.test.mjs`、`test/render.test.mjs`、`docs/pose/library.md`、`docs/pose/import.md`、`openspec/changes/relax-default-joint-limits/` 之外沒有其他項目（`schemas/pose.v1.schema.json` 與 `models/studio.vrm` 重建後不得有差異）。提交後再確認 `git diff --cached --name-only -- SKILL.md` 仍印出 `SKILL.md`，且 `git show --stat HEAD` 不含 `SKILL.md`。
+- [ ] 4.1 執行 `env -u ANIME_POSE_MODEL ANIME_POSE_STUDIO_DIR="$(mktemp -d)" npm test`。驗證：建置、全部 Node.js 測試與 `openspec validate --all --strict` 通過；`git status --short` 除了本變更修改的 `src/pose.ts`、`test/pose.test.mjs`、`test/render.test.mjs`、`docs/pose/library.md`、`docs/pose/import.md`、`openspec/changes/relax-default-joint-limits/` 之外沒有其他項目（`schemas/pose.v1.schema.json` 與 `models/studio.vrm` 重建後不得有差異）。提交後再確認 `git diff --name-only 40fe038 -- SKILL.md` 沒有輸出。
 
 ## Workflow follow-up
 
