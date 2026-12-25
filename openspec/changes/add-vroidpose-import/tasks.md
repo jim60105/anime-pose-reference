@@ -1,0 +1,29 @@
+# Tasks
+
+自動驗證的工作在第 1 至 3 組；第 4 組需要使用者在本機提供的 `/tmp/pose`（不提交、不修改），找不到該目錄時記錄為未執行並交由使用者處理。
+
+## 1. 轉換模組
+
+- [ ] 1.1 新增 `src/vroid.ts`，依 design.md D1 至 D5 實作 `vroidBones`、`vroidHands`、`VroidOptions`、`convertVroid`、`defaultId`：以 D2 的 Zod 結構驗證輸入，以 `localAngles(q, false)`、`fitAngles(..., loadLimits()[name])` 與三位小數的 `round` 換算骨骼，以 `expand` 產生手勢角度。檔頭以英文註解說明座標鏡射 `(x, -y, -z, w)` 的理由。驗證：`npm run build` 成功，`node -e "import('./dist/vroid.js').then(m => console.log(m.defaultId('/a/003-2_Tachi11.vroidpose')))"` 印出 `003-2-tachi11`。
+- [ ] 1.2 新增 `test/vroid-import.test.mjs` 的函式層級測試，直接呼叫 `dist/vroid.js`：（a）spec「已知角度」的三根骨骼；（b）D7 的 `075_Suwari02` 資料，八段四肢方向誤差都小於 2 度；（c）spec「手勢與權重的對應」的三個情境，以及權重 0 時該側既無 `handPreset` 也無指骨；（d）`fixture()` 缺少 `LeftLowerLeg`、`Version: 2`、`RightHandAnimationName` 為 `R_Wave` 或 `L_Open`、權重 1.5、四元數全為 0 時都丟出錯誤，且訊息含對應欄位名稱（四元數全為 0 時含骨骼名稱）；（e）輸出不含 `extends`，鍵的順序符合 D5。驗證：`npm run build && node --test test/vroid-import.test.mjs` 通過。
+
+## 2. CLI 指令
+
+- [ ] 2.1 在 `src/cli.ts` 的 `mirror` 之後依 D6 加入 `import <file>`，補上需要的匯入（`readFileSync`、`basename`、`relative`、`sep`、`documentJson`、`parseSource`、`libraryDirectory`、`convertVroid`、`defaultId`）。驗證：`npm run build && node dist/cli.js help import` 列出 `--id` 與 `-o, --out`。
+- [ ] 2.2 在 `test/vroid-import.test.mjs` 加入 CLI 測試，fixture 寫在暫存目錄並命名為 `seated-02.vroidpose`：（a）`-o out/seated.json` 時結束碼為 0，stdout 的 JSON 含 `id`、`file`、`warnings`，輸出檔的 `id` 為 `seated-02`、`$schema` 為暫存目錄到 `schemas/pose.v1.schema.json` 的相對路徑、`camera` 深度等於 `loadPose('standing-neutral').camera`，且 `node dist/cli.js validate <輸出檔>` 結束碼為 0；（b）未指定 `--out` 且 `--id my-pose` 時 stdout 解析後 `id` 為 `my-pose`、沒有 `$schema`，暫存目錄內沒有新檔；（c）輸出檔已存在時結束碼非 0，檔案內容不變；（d）缺少 `LeftLowerLeg` 時結束碼非 0、stderr 含 `LeftLowerLeg`、輸出檔不存在。驗證：`npm run build && node --test test/vroid-import.test.mjs` 通過。
+
+## 3. 文件
+
+- [ ] 3.1 新增 `docs/pose/import.md`（臺灣正體中文）：指令範例 `node dist/cli.js import pose.vroidpose -o out/pose.json`、輸出內容（無 `extends`、相機取自 `standing-neutral`、`grounding: auto`、捨棄 `HipsPosition`）、手勢與權重對照表（同 D4）、多數 VRoid 姿勢因膝蓋扭轉觸發角度警告的說明，以及不支援 `.vrma`、VPD、BVH 與匯出。在 `docs/_sidebar.md` 的「姿勢」群組、`docs/pose/library.md` 之前加入 `[匯入 VRoid Studio 姿勢](/pose/import.md)`。驗證：`grep -n "pose/import.md" docs/_sidebar.md` 有一行結果，頁面內的相對連結指向存在的檔案。
+- [ ] 3.2 在 `README.md` 指令表的 `mirror` 之後加入 `| \`import\` | 將 VRoid Studio 的 .vroidpose 轉成姿勢檔 |`，並在「姿勢」主題列加入 `docs/pose/import.md` 連結；在 `docs/pose/format.md` 欄位說明末尾加一項，說明 `import` 產生的檔案是一般姿勢檔並連到 `import.md`；在 `SKILL.md` 的「Create or mirror a pose」加入英文項目 **Import a VRoid Studio pose.**，指令為 `node dist/cli.js import pose.vroidpose -o draft.json`。驗證：`grep -n "import" README.md SKILL.md docs/pose/format.md` 顯示三處新增內容。
+
+## 4. 整合與本機驗收
+
+- [ ] 4.1 執行 `npm test`，驗證全部測試與 `openspec validate --all --strict` 通過。
+- [ ] 4.2 本機資產驗收：`d=$(mktemp -d); for f in /tmp/pose/*/*.vroidpose; do node dist/cli.js import "$f" -o "$d/$(basename "$f" .vroidpose).json" > /dev/null || echo "FAIL $f"; done; ls "$d" | wc -l; for j in "$d"/*.json; do node dist/cli.js validate "$j" > /dev/null || echo "INVALID $j"; done`。預期沒有 `FAIL` 或 `INVALID`，檔案數為 52。結束後刪除 `$d`。
+- [ ] 4.3 依 D8 對三份姿勢執行 `node dist/cli.js import /tmp/pose/<資料夾>/<檔名>.vroidpose -o out/vroid-check/<檔名>.json` 與 `node dist/cli.js preview out/vroid-check/<檔名>.json --out out/vroid-check/<檔名>`，建立 `openspec/changes/add-vroidpose-import/review.md`，列出三張 `debug_sheet.png` 的路徑、D8 的檢查項目與留給使用者填寫的結論欄。驗證：`review.md` 存在且三個路徑都指向存在的檔案；結論由使用者填寫，不阻擋本組完成。
+
+## Workflow follow-up
+
+- 使用者審閱 `review.md` 後再歸檔本變更，歸檔後執行 `npm run spec`。
+- 後續變更 `import-vroid-pose-collection` 在本變更歸檔後開始實作。
