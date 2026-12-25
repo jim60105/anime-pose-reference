@@ -65,7 +65,7 @@ for (const [i, name] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()
 ```
 
 - 四指的 `dx = 1`、`dz = 0`，計算結果與舊程式相同；只有拇指與新增的大魚際外形改變。`rotateY(−s·π/4)` 把沿 X 的橢球轉到 `(s, 0, 1)` 方向（左手 `s = 1`、右手 `s = −1`）。
-- 拇指三節的 Y 座標從 `1.25` 改為 `1.25 + THUMB_DROP`，並新增大魚際（拇指根部）外形。理由：手掌外形 `oval(wrist, [s * 0.034, 0, 0], [0.042, 0.015, 0.032])` 比拇指（半徑 0.007）厚很多；若拇指與指根同高，`fist`、`peace`、`point` 只繞 Y 收拇指時會陷進手掌。規劃時在暫存目錄建置修改後的人偶並渲染，拇指往掌心側（−Y）移 0.016 公尺並加上大魚際後，三種手勢的拇指都橫跨在彎起的手指上，`relaxed` 與 `open` 的拇指也不再與手掌分離。拇指尖端約在前臂軸線前方 7 公分。外形是否自然列入 D6 的人工審查。
+- 拇指三節的 Y 座標從 `1.25` 改為 `1.25 + THUMB_DROP`，並新增大魚際（拇指根部）外形。理由：手掌外形 `oval(wrist, [s * 0.034, 0, 0], [0.042, 0.015, 0.032])` 比拇指（半徑 0.007）厚很多；若拇指與指根同高，`fist`、`peace`、`point` 只繞 Y 收拇指時會陷進手掌。規劃時在暫存目錄建置修改後的人偶並渲染，拇指往掌心側（−Y）移 0.016 公尺並加上大魚際後，三種手勢的拇指都露在手指外側，`relaxed` 與 `open` 的拇指也不再與手掌分離。拇指尖端約在前臂軸線前方 7 公分。外形是否自然列入 D6 的人工審查。
 - 替代方案：保留平行拇指並把差異寫進手勢角度。不採用，因為角度只會在人偶上看起來正確，在符合規範的模型上仍然錯誤。
 
 ### D2：手勢改用左手角度表
@@ -85,7 +85,7 @@ export function expand(p: Pose) {
 }
 ```
 
-起始值如下（左手；Y 為張開，四指 Z 為負表示彎曲，拇指 Y 為正表示往掌心與四指方向收）。實作時照抄這段程式碼，不要從其他格式轉寫：
+起始值如下（左手；Y 為張開，四指 Z 為負表示彎曲，拇指 Y 為正表示往四指方向收，Metacarpal 的 X 為正、Z 為負會把拇指抬離掌心）。實作時照抄這段程式碼，不要從其他格式轉寫：
 
 ```ts
 const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
@@ -124,7 +124,7 @@ const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
     LittleDistal: [0, 0, -1],
   },
   fist: {
-    ThumbMetacarpal: [0, 35, 0],
+    ThumbMetacarpal: [30, 20, -30],
     ThumbProximal: [0, 40, 0],
     ThumbDistal: [0, 30, 0],
     IndexProximal: [0, 0, -78],
@@ -141,9 +141,9 @@ const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
     LittleDistal: [0, 0, -62],
   },
   peace: {
-    ThumbMetacarpal: [0, 45, 0],
-    ThumbProximal: [0, 45, 0],
-    ThumbDistal: [0, 35, 0],
+    ThumbMetacarpal: [20, 30, -40],
+    ThumbProximal: [0, 50, 0],
+    ThumbDistal: [0, 30, 0],
     IndexProximal: [0, -13, 0],
     IndexIntermediate: [0, 0, 0],
     IndexDistal: [0, 0, 0],
@@ -158,9 +158,9 @@ const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
     LittleDistal: [0, 0, -62],
   },
   point: {
-    ThumbMetacarpal: [0, 40, 0],
-    ThumbProximal: [0, 45, 0],
-    ThumbDistal: [0, 35, 0],
+    ThumbMetacarpal: [30, 20, -30],
+    ThumbProximal: [0, 40, 0],
+    ThumbDistal: [0, 30, 0],
     IndexProximal: [0, -2, 0],
     IndexIntermediate: [0, 0, 0],
     IndexDistal: [0, 0, 0],
@@ -177,7 +177,8 @@ const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
 };
 ```
 
-- 擬合方式：規劃時以暫存腳本在符合規範的本機 VRM 上渲染右手（`rightHand: [-90, 0, 0]` 讓手掌朝向相機、相機在手前方 1 公尺、焦距 130 mm、`rollDeg: -40`、640 × 640），和同一模型的 VRoid 截圖逐一目測比對，調整兩輪。先確認軸向：右手拇指的 Proximal 與 Distal 以 −Y 旋轉會收到四指上方（左手為 +Y），Metacarpal 的 −Y 讓拇指往四指靠攏，+Z 則讓拇指離開四指；舊公式在彎曲時給右手拇指正的 Z，方向相反。
+- 擬合方式：規劃時以暫存腳本在符合規範的本機 VRM 上渲染右手（`rightHand: [-90, 0, 0]` 讓手掌朝向相機、相機在手前方 1 公尺、焦距 130 mm、`rollDeg: -40`、640 × 640），和同一模型的 VRoid 截圖逐一目測比對，調整兩輪。先確認軸向：右手拇指的 Proximal 與 Distal 以 −Y 旋轉會收到四指上方（左手為 +Y），Metacarpal 的 −Y 讓拇指往四指靠攏，+Z 則讓拇指離開四指。
+- `fist`、`peace`、`point` 的 Metacarpal 必須帶 X 與 Z（右手為 +X、+Z）。只繞 Y 收拇指時，拇指在符合規範的模型上會壓在四指底下；先抬離掌心再收，拇指才會像 VRoid 一樣壓在四指外側。這三組拇指角度已在符合規範的本機模型與修改後的人偶上各渲染一次確認。人偶的拇指較短，只橫跨到食指附近。
 - 規劃時也以修改後的人偶（含 D1 的拇指下移與大魚際）渲染這組角度，確認拇指不會陷進手掌。
 - 這些值是起始值。實作者完成 D1 後在人偶上重拍，使用者依 D6 審查時可要求調整；調整只改這張表，再重新產生 D4 的圖片。
 - 替代方案：保留公式、只調係數。不採用，因為 `relaxed` 需要四指各自不同的彎曲，拇指也需要獨立的軸向，公式已無法簡潔表達。
