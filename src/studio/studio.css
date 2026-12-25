@@ -354,6 +354,76 @@ h1 {
   cursor: default;
 }
 
+.actions button.primary:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.prompt,
+.result {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--right);
+  background: #fff;
+}
+
+.prompt p,
+.result p {
+  margin: 0;
+}
+
+.prompt p {
+  font-weight: 600;
+}
+
+.result {
+  border-left-color: var(--accent);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.result.failed {
+  border-left-color: var(--right);
+  font-weight: 600;
+}
+
+.result[data-kind='busy'] {
+  color: var(--muted);
+}
+
+.saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  white-space: normal;
+}
+
+.saved code,
+.save-target code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.saved button {
+  padding: 2px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.save-target {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .note {
   margin: 0;
   font-size: 0.8125rem;
@@ -405,6 +475,10 @@ figcaption {
   background: var(--right);
   color: #fff;
   font-weight: 600;
+}
+
+.tag[data-state='stale'] {
+  background: var(--muted);
 }
 
 button {

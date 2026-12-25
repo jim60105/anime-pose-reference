@@ -1,14 +1,24 @@
-// Studio page: follows the server state over SSE, lets the user rotate joints in the 3D view and keeps
-// those edits in the page. Text is only written through textContent.
-import { releasedTargets } from '../edits.js';
+// Studio page: follows the server state over SSE, lets the user rotate joints in the 3D view, and
+// saves or re-shoots those edits. Text is only written through textContent.
+import { editedAngles, releasedTargets } from '../edits.js';
 import { checkAngles } from '../limits.js';
 import type { Bone, Vec } from '../pose.js';
 import type { Posed } from '../stage.js';
-import type { Current, PublicRun, StudioState } from './protocol.js';
+import type {
+  ConflictReply,
+  Current,
+  EditRequest,
+  PublicRun,
+  SaveReply,
+  StudioState,
+} from './protocol.js';
 import {
+  classify,
   commit,
   emptyHistory,
   isDirty,
+  mapHistory,
+  overlaps,
   redo,
   undo,
   type Edits,
@@ -41,7 +51,22 @@ const runList = $<HTMLOListElement>('#runs');
 const dialog = $<HTMLDialogElement>('#zoom');
 const zoomImage = $<HTMLImageElement>('#zoom-image');
 const fingersButton = $<HTMLButtonElement>('#fingers');
-const pending = $<HTMLParagraphElement>('[data-testid="pending"]');
+const reshootTag = $<HTMLSpanElement>('#reshoot-tag');
+const conflictBox = $<HTMLDivElement>('[data-testid="conflict"]');
+const conflictText = $<HTMLParagraphElement>('#conflict-text');
+const loadButton = $<HTMLButtonElement>('[data-testid="conflict-load"]');
+const keepButton = $<HTMLButtonElement>('[data-testid="conflict-keep"]');
+const switchBox = $<HTMLDivElement>('[data-testid="switch"]');
+const switchText = $<HTMLParagraphElement>('#switch-text');
+const switchButton = $<HTMLButtonElement>('[data-testid="switch-confirm"]');
+const saveTarget = $<HTMLElement>('[data-testid="save-target"]');
+const saveButton = $<HTMLButtonElement>('[data-testid="save"]');
+const reshootButton = $<HTMLButtonElement>('[data-testid="reshoot"]');
+const notice = $<HTMLDivElement>('[data-testid="notice"]');
+const noticeText = $<HTMLParagraphElement>('#notice-text');
+const savedBox = $<HTMLParagraphElement>('#saved');
+const savedPath = $<HTMLElement>('[data-testid="saved-path"]');
+const copyButton = $<HTMLButtonElement>('#copy-path');
 const jointSelect = $<HTMLSelectElement>('#joint');
 const anglesBox = $<HTMLParagraphElement>('[data-testid="angles"]');
 const warningList = $<HTMLUListElement>('[data-testid="warnings"]');
@@ -81,6 +106,15 @@ type Notes = Partial<Record<Bone, { angles: Vec; warnings: Warning[] }>>;
 const notes = new WeakMap<Edits, Notes>();
 let listKey = '';
 let opener: Element | null = null;
+// Saving. `pendingConflict` is the file content a 409 reported; while there are edits it keeps the
+// conflict prompt up even if the AI has moved on to another pose meanwhile.
+let pendingConflict: Current | null = null;
+let busy: 'save' | 'preview' | null = null; // request in flight; editing and settle() wait for it
+let prompt: { kind: 'conflict' | 'switch'; target: Current } | null = null;
+// The newest re-shoot of unsaved edits, with the snapshot and version it shows.
+let reshoot: { url: string; edits: Edits; version: string; path: string } | null = null;
+let keepJointFor: string | null = null; // path a save moved to; the joint stays selected there
+const requestTimeout = 180000; // ms; a save waits for its re-shoot, which may launch a browser
 
 function renderRuns(runs: PublicRun[]) {
   const key = JSON.stringify(runs);
@@ -139,19 +173,46 @@ function render() {
     }
   }
   document.title = current ? current.poseId + ' · 姿勢工作室' : '姿勢工作室';
+  renderShot();
+  renderRuns(runs);
+}
 
+/** Shows the picked record, else the re-shoot of unsaved edits, else the newest sheet. */
+function renderShot() {
+  if (!latest) return;
+  const { runs, current } = latest;
+  const own = !selected && reshoot ? reshoot : null;
+  const outdated = !!own && (own.edits !== (liveEdits ?? steps.edits) || own.version !== shown?.version);
+  reshootTag.hidden = !own;
+  reshootTag.dataset.state = own ? (outdated ? 'stale' : 'fresh') : '';
+  reshootTag.textContent = outdated ? '你重拍，已過期' : '你重拍，尚未儲存';
+  if (own) {
+    const key = 'reshoot:' + own.url;
+    if (shot.dataset.run !== key) {
+      shot.dataset.run = key;
+      shot.src = own.url;
+    }
+    shot.alt = '你重拍的四視圖，尚未儲存';
+    shot.hidden = false;
+    shotEmpty.hidden = true;
+    zoomButton.disabled = false;
+    zoomButton.setAttribute('aria-label', '放大圖片：你重拍的四視圖');
+    caption.textContent = outdated ? '之後又有調整，圖片已不是目前的姿勢' : '目前的調整，尚未寫入姿勢檔';
+    historyTag.hidden = latestButton.hidden = true;
+    return;
+  }
   const shownId = selected ?? current?.sheet?.runId ?? null;
-  const shown = runs.find((run) => run.id === shownId);
+  const picked = runs.find((run) => run.id === shownId);
   if (shownId) {
     if (shot.dataset.run !== shownId) {
       shot.dataset.run = shownId;
       shot.src = imageUrl(shownId);
     }
-    shot.alt = shown ? describe(shown) : '';
+    shot.alt = picked ? describe(picked) : '';
     shot.hidden = false;
     shotEmpty.hidden = true;
     zoomButton.disabled = false;
-    zoomButton.setAttribute('aria-label', '放大圖片' + (shown ? '：' + describe(shown) : ''));
+    zoomButton.setAttribute('aria-label', '放大圖片' + (picked ? '：' + describe(picked) : ''));
   } else {
     delete shot.dataset.run;
     shot.removeAttribute('src');
@@ -161,9 +222,8 @@ function render() {
     zoomButton.disabled = true;
     zoomButton.removeAttribute('aria-label');
   }
-  caption.textContent = shown ? describe(shown) : '';
+  caption.textContent = picked ? describe(picked) : '';
   historyTag.hidden = latestButton.hidden = !selected;
-  renderRuns(runs);
 }
 
 const sides: Record<string, string> = { left: '左', right: '右' };
@@ -222,29 +282,32 @@ const byJointOrder = (a: string, b: string) => {
   return rank(a) - rank(b);
 };
 
-const sameBasis = (a: Current | null, b: Current | null) =>
-  a === b ||
-  (!!a &&
-    !!b &&
-    a.path === b.path &&
-    a.version === b.version &&
-    a.modelKey === b.modelKey &&
-    JSON.stringify(a.limits) === JSON.stringify(b.limits) &&
-    a.clamp === b.clamp);
-
-/** Applies the newest state unless unsaved edits or a drag are in the way. */
+/**
+ * Applies the newest state unless unsaved edits, a drag or a request are in the way; with edits, a
+ * changed pose raises the conflict or switch prompt instead.
+ */
 function settle() {
-  if (dragging) return;
+  if (dragging || busy) return;
+  const dirty = isDirty(steps);
+  if (pendingConflict && (!dirty || classify(shown, true, pendingConflict) === 'refresh'))
+    pendingConflict = null;
   const next = latest?.current ?? null;
-  if (sameBasis(shown, next)) {
-    // Same pose content: take the newer record ID but keep the history, including redo steps.
-    shown = next;
-  } else if (!isDirty(steps)) {
-    if (shown?.path !== next?.path) choose(null);
-    shown = next;
+  const target = pendingConflict ?? next;
+  const kind = pendingConflict ? 'conflict' : classify(shown, dirty, next);
+  prompt = null;
+  if (kind === 'apply') {
+    if (shown?.path !== target?.path && target?.path !== keepJointFor) choose(null);
+    keepJointFor = null;
+    shown = target;
     steps = emptyHistory;
-  }
-  pending.hidden = sameBasis(shown, next);
+    // Messages about edits that are gone now; a save result stays readable.
+    if (!['saved', 'preview-error'].includes(notice.dataset.kind ?? '')) setNotice(null);
+  } else if (kind === 'refresh') {
+    // Same pose content: take the newer record ID but keep the history, including redo steps.
+    shown = target;
+  } else if (kind === 'conflict' || kind === 'switch') prompt = { kind, target: target! };
+  if (reshoot && reshoot.path !== shown?.path) dropReshoot();
+  renderPrompt();
   if (shown)
     viewport.show(shown, steps.edits).then(
       (result) => {
@@ -302,9 +365,18 @@ function renderEditor() {
     if (dirty) addEventListener('beforeunload', guard);
     else removeEventListener('beforeunload', guard);
   }
-  undoButton.disabled = dragging || !steps.past.length;
-  redoButton.disabled = dragging || !steps.future.length;
-  discardButton.disabled = dragging || !isDirty(steps);
+  const locked = dragging || !!busy;
+  undoButton.disabled = locked || !steps.past.length;
+  redoButton.disabled = locked || !steps.future.length;
+  discardButton.disabled = locked || !isDirty(steps);
+  loadButton.disabled = keepButton.disabled = switchButton.disabled = locked;
+  // A conflict has to be answered first: saving against the old version would only fail again.
+  saveButton.disabled = reshootButton.disabled =
+    locked || !shown || !isDirty(steps) || prompt?.kind === 'conflict';
+  saveButton.textContent = busy === 'save' ? '儲存中…' : '儲存';
+  reshootButton.textContent = busy === 'preview' ? '重拍中…' : '重拍';
+  saveTarget.textContent = shown?.path ?? '';
+  renderShot();
 
   const names = posed && shown ? jointOrder.filter((name) => name in posed!.joints) : [];
   const key = names.join();
@@ -324,7 +396,7 @@ function renderEditor() {
     }
   }
   jointSelect.value = joint ?? '';
-  jointSelect.disabled = dragging || !names.length;
+  jointSelect.disabled = locked || !names.length;
 
   const info = joint ? describeJoint(joint, edits) : null;
   anglesBox.dataset.bone = joint ?? '';
@@ -370,6 +442,42 @@ function renderEditor() {
   editList.replaceChildren(...items);
 }
 
+function renderPrompt() {
+  conflictBox.hidden = prompt?.kind !== 'conflict';
+  switchBox.hidden = prompt?.kind !== 'switch';
+  if (!prompt || !shown) return;
+  const { target } = prompt;
+  if (prompt.kind === 'conflict')
+    conflictText.textContent =
+      (target.version !== shown.version
+        ? 'AI 已改寫這份姿勢檔，你還有未儲存的調整。'
+        : 'AI 以不同的模型、角度限制或截斷設定重新出圖，你還有未儲存的調整。') +
+      '「載入 AI 版本」會放棄你的調整；「保留我的調整」以你調整過的骨骼為準，其餘採用 AI 的版本。';
+  else
+    switchText.textContent =
+      `AI 已改用另一份姿勢：${target.poseId}（${target.path}）。` +
+      `3D 畫面仍是你調整中的 ${shown.poseId}，可以先儲存到原檔再切換。`;
+}
+
+type NoticeKind =
+  'busy' | 'saved' | 'preview-error' | 'save-error' | 'reshot' | 'reshoot-error' | 'kept';
+/** One message about the latest request or choice; `path` adds the copyable path of a new file. */
+function setNotice(kind: NoticeKind | null, text = '', path: string | null = null) {
+  notice.hidden = !kind;
+  notice.dataset.kind = kind ?? '';
+  notice.classList.toggle('failed', !!kind && /error/.test(kind));
+  noticeText.textContent = text;
+  savedBox.hidden = !path;
+  savedPath.textContent = path ?? '';
+  copyButton.textContent = '複製路徑';
+}
+
+function dropReshoot() {
+  if (!reshoot) return;
+  URL.revokeObjectURL(reshoot.url);
+  reshoot = null;
+}
+
 /** Remembers the warnings of a drag for the snapshot it produced, on top of the earlier ones. */
 function note(edits: Edits, base: Edits, warnings: EditWarnings) {
   const merged: Notes = { ...notes.get(base) };
@@ -408,7 +516,7 @@ const viewport = createViewport($<HTMLDivElement>('#stage'), {
 });
 
 function step(change: (steps: Steps) => Steps) {
-  if (dragging) return;
+  if (dragging || busy) return;
   steps = change(steps);
   settle();
 }
@@ -416,11 +524,213 @@ undoButton.addEventListener('click', () => step(undo));
 redoButton.addEventListener('click', () => step(redo));
 discardButton.addEventListener('click', () => step(() => emptyHistory));
 jointSelect.addEventListener('change', () => choose((jointSelect.value || null) as Bone | null));
+
+// ---- Conflict and switch prompts ------------------------------------------------------------
+
+loadButton.addEventListener('click', () => {
+  if (busy || dragging || prompt?.kind !== 'conflict') return;
+  shown = prompt.target;
+  steps = emptyHistory;
+  pendingConflict = null;
+  dropReshoot();
+  setNotice(null);
+  settle();
+});
+
+keepButton.addEventListener('click', () => {
+  if (busy || dragging || prompt?.kind !== 'conflict' || !shown) return;
+  const before = shown;
+  const { target } = prompt;
+  const kept = steps.edits;
+  const both = overlaps(kept, before, target).sort(byJointOrder);
+  const changed: string[] = [];
+  // Other limits or clamping: every step is checked again, so the 3D view, the list and the saved
+  // file keep agreeing, and the stored warnings follow the new limits.
+  if (JSON.stringify(before.limits) !== JSON.stringify(target.limits) || before.clamp !== target.clamp) {
+    const { limits, clamp } = target;
+    steps = mapHistory(steps, (edits) => {
+      const next: Edits = {};
+      const note: Notes = {};
+      for (const [bone, value] of Object.entries(edits) as [Bone, Vec][]) {
+        const angles = editedAngles(bone, value, value, limits, clamp);
+        next[bone] = angles;
+        note[bone] = { angles, warnings: checkAngles({ [bone]: [...value] as Vec }, limits, clamp) };
+        if (edits === kept && angles.some((v, i) => v !== value[i]))
+          changed.push(`${boneLabel(bone)}：${formatAngles(value)} → ${formatAngles(angles)}`);
+      }
+      notes.set(next, note);
+      return next;
+    });
+  }
+  shown = target;
+  pendingConflict = null;
+  setNotice(
+    'kept',
+    '已保留你的調整，其餘骨骼採用 AI 的版本。' +
+      (both.length
+        ? `雙方都改過：${both.map(boneLabel).join('、')}，目前採用你的角度，儲存前請確認。`
+        : '沒有雙方都改過的骨骼。') +
+      (changed.length ? '\n新的角度限制截斷了下列調整：\n' + changed.join('\n') : ''),
+  );
+  settle();
+});
+
+switchButton.addEventListener('click', () => {
+  if (busy || dragging || prompt?.kind !== 'switch') return;
+  steps = emptyHistory;
+  pendingConflict = null;
+  settle();
+});
+
+// ---- Save and re-shoot ----------------------------------------------------------------------
+
+/** Sends the edits; editing, prompts and AI updates wait until the reply is handled. */
+async function send(kind: 'save' | 'preview') {
+  if (busy || dragging || !shown || !isDirty(steps) || prompt?.kind === 'conflict') return;
+  const base = shown;
+  const edits = steps.edits;
+  const verb = kind === 'save' ? '儲存' : '重拍';
+  busy = kind;
+  viewport.setEditable(false);
+  setNotice('busy', verb + '中…');
+  renderEditor();
+  try {
+    let response: Response;
+    let body: unknown;
+    try {
+      response = await fetch('/' + kind, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          runId: base.runId,
+          version: base.version,
+          bones: edits,
+        } satisfies EditRequest),
+        signal: AbortSignal.timeout(requestTimeout),
+      });
+      // Read inside the try: a reply cut short counts as no reply.
+      const type = response.headers.get('content-type') ?? '';
+      body =
+        response.ok && kind === 'preview'
+          ? await response.blob()
+          : type.startsWith('application/json')
+            ? await response.json()
+            : await response.text();
+    } catch {
+      if (kind === 'save')
+        setNotice(
+          'save-error',
+          '儲存結果不明：無法連到伺服器，或沒有收到回應，檔案可能已經寫入。調整仍保留在畫面上，' +
+            '恢復連線後可再按儲存；若檔案已寫入，網頁會改以衝突提示讓你選擇。',
+        );
+      else setNotice('reshoot-error', '重拍失敗：無法連到伺服器，或沒有收到回應。調整仍保留。');
+      return;
+    }
+    if (response.ok && kind === 'save') saved(base, body as SaveReply);
+    else if (response.ok) reshot(base, edits, body as Blob);
+    else failed(kind, base, response.status, body);
+  } finally {
+    busy = null;
+    viewport.setEditable(true);
+    settle();
+  }
+}
+
+function saved(base: Current, reply: SaveReply) {
+  steps = emptyHistory;
+  pendingConflict = null;
+  // Within one instance a newer state that already arrived over SSE wins.
+  if (!latest || reply.state.instance !== latest.instance || reply.state.revision >= latest.revision)
+    latest = reply.state;
+  dropReshoot();
+  keepJointFor = reply.path;
+  const moved = reply.path !== base.path;
+  setNotice(
+    reply.previewError ? 'preview-error' : 'saved',
+    (reply.previewError ? `已儲存，重拍失敗：${reply.previewError}` : '已儲存，四視圖已重拍。') +
+      (moved ? '\n內建姿勢不會被覆寫，調整已另存為新檔，之後的儲存都會寫入這份新檔：' : ''),
+    moved ? reply.path : null,
+  );
+  render();
+}
+
+function reshot(base: Current, edits: Edits, image: Blob) {
+  dropReshoot();
+  reshoot = { url: URL.createObjectURL(image), edits, version: base.version, path: base.path };
+  selected = null; // the new sheet replaces a record picked from the history
+  setNotice('reshot', '已依目前的調整重拍，右側的四視圖尚未寫入姿勢檔。');
+  render();
+}
+
+function failed(kind: 'save' | 'preview', base: Current, status: number, body: unknown) {
+  const prefix = kind === 'save' ? '儲存失敗' : '重拍失敗';
+  const verb = kind === 'save' ? '儲存' : '重拍';
+  const level = kind === 'save' ? 'save-error' : 'reshoot-error';
+  const reason =
+    typeof body === 'object' && body && typeof (body as { error?: unknown }).error === 'string'
+      ? (body as { error: string }).error
+      : `HTTP ${status}`;
+  if (status === 409) {
+    const reply = body as ConflictReply;
+    const now = latest?.current;
+    if (latest && now && now.path === reply.current.path) {
+      if (now.version === base.version) {
+        // The page still holds the version the server just rejected: take the file content from the
+        // reply but keep the newer record, model and limits the page already knows.
+        const merged: Current = {
+          ...now,
+          poseId: reply.current.poseId,
+          version: reply.current.version,
+          pose: reply.current.pose,
+          presetBones: reply.current.presetBones,
+        };
+        latest = { ...latest, current: merged };
+        pendingConflict = merged;
+      } else pendingConflict = now; // SSE already brought something at least as new
+    } else pendingConflict = reply.current;
+    setNotice(level, `${prefix}：${reason}`);
+  } else if (status === 401)
+    setNotice(
+      level,
+      `${prefix}：需要重新授權，伺服器可能已重新啟動。請在新分頁開啟終端機顯示的新網址，授權後再按${verb}。調整仍保留。`,
+    );
+  else if (status === 404)
+    setNotice(
+      level,
+      `${prefix}：伺服器找不到這次出圖的紀錄，可能已重新啟動並清理了舊紀錄。調整仍保留。` +
+        `請讓 AI 對 ${base.path} 重新執行 preview，收到新紀錄後再按${verb}。`,
+    );
+  // The server already names a failed re-shoot; do not say it twice.
+  else
+    setNotice(
+      level,
+      `${reason.startsWith(prefix) ? '' : prefix + '：'}${reason.replace(/[。.]?$/, '。')}調整仍保留。`,
+    );
+}
+
+saveButton.addEventListener('click', () => void send('save'));
+reshootButton.addEventListener('click', () => void send('preview'));
+copyButton.addEventListener('click', async () => {
+  const text = savedPath.textContent ?? '';
+  try {
+    // Missing on pages opened over plain HTTP from another device.
+    if (!navigator.clipboard) throw Error('no clipboard');
+    await navigator.clipboard.writeText(text);
+    copyButton.textContent = '已複製';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(savedPath);
+    const selection = getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    copyButton.textContent = '已選取，請按 Ctrl+C 複製';
+  }
+});
 document.addEventListener('keydown', (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'z') return;
   const target = event.target as HTMLElement | null;
   if (target?.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
-  if (dialog.open || dragging) return;
+  if (dialog.open || dragging || busy) return;
   event.preventDefault();
   step(event.shiftKey ? redo : undo);
 });
@@ -477,8 +787,22 @@ function connect() {
   events.addEventListener('state', (event) => {
     const state = JSON.parse((event as MessageEvent<string>).data) as StudioState;
     // A restarted server counts again from the start, so only compare within one instance.
-    if (latest && state.instance === latest.instance && state.revision < latest.revision) return;
-    latest = state;
+    const same = !!latest && state.instance === latest.instance;
+    if (same && state.revision < latest!.revision) return;
+    // An equal revision has the same content; keeping `latest` keeps a newer 409 result in it. The
+    // render still runs, so failed images and models are retried on every reconnect.
+    if (!same || state.revision > latest!.revision) {
+      latest = state;
+      // Newer content of the conflicting file replaces the one the 409 reported; content equal to
+      // the edited version may be a late event, so it never clears the conflict.
+      const next = state.current;
+      if (
+        pendingConflict &&
+        next?.path === pendingConflict.path &&
+        classify(shown, true, next) !== 'refresh'
+      )
+        pendingConflict = next;
+    }
     render();
     settle();
   });
