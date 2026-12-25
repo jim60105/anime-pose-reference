@@ -2,7 +2,7 @@
   "$schema": "../schemas/pose.v1.schema.json",
   "schemaVersion": "1.0",
   "id": "vroid-063-tachi15",
-  "description": "VRoid 姿勢集 063_Tachi15：雙手放在背後，左手伸向右前臂，右膝靠向左腿，右小腿向後抬起。",
+  "description": "VRoid 姿勢集 063_Tachi15：右臂垂在身側，左手繞到背後伸向右前臂，右膝靠向左腿，右小腿向後抬起。",
   "eulerOrder": "XYZ",
   "grounding": "auto",
   "hipsOffset": [0, 0, 0],

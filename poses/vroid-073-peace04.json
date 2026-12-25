@@ -2,7 +2,7 @@
   "$schema": "../schemas/pose.v1.schema.json",
   "schemaVersion": "1.0",
   "id": "vroid-073-peace04",
-  "description": "VRoid 姿勢集 073_Peace04：雙膝彎曲，雙手舉到臉旁比 YA，頭向右傾並微微抬起。",
+  "description": "VRoid 姿勢集 073_Peace04：雙膝彎曲，雙手舉到下巴高度比 YA，頭向右傾並微微抬起。",
   "eulerOrder": "XYZ",
   "grounding": "auto",
   "hipsOffset": [0, 0, 0],
