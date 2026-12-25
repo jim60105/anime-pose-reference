@@ -43,6 +43,11 @@ export type Viewport = {
    */
   clear(waiting: boolean): void;
   setFingers(visible: boolean): void;
+  /**
+   * Turns editing off and on, e.g. while a save is in flight. Off cancels a drag and hides the
+   * rotation control but remembers the joint; on shows the control again.
+   */
+  setEditable(editable: boolean): void;
   dispose(): void;
 };
 
@@ -139,6 +144,7 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
   let seq = 0;
   let frameRequest = 0;
   let disposed = false;
+  let editable = true;
   const markers = new Map<string, Marker>();
 
   let renderer: T.WebGLRenderer | null = null;
@@ -355,7 +361,7 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
   // Editing is only offered while the installed model is the one last asked for and visible, so a
   // drag can never be computed on a model that is about to be replaced.
   const interactive = () =>
-    !!installed && !!transform && requested === installed.key && message.hidden && !disposed;
+    editable && !!installed && !!transform && requested === installed.key && message.hidden && !disposed;
 
   function setSelected(bone: Bone | null, notify = false) {
     cancelDrag();
@@ -657,6 +663,19 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
     setFingers(visible) {
       fingers.style.display = visible ? '' : 'none';
       requestRender();
+    },
+    setEditable(on) {
+      if (editable === on) return;
+      if (!on) {
+        cancelDrag();
+        editable = false;
+        transform?.detach();
+        requestRender();
+      } else {
+        editable = true;
+        // Re-attaches the control; tells the page when the joint can no longer be selected.
+        setSelected(selected, true);
+      }
     },
     dispose() {
       cancelDrag();

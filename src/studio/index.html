@@ -26,7 +26,6 @@
         </dl>
       </div>
       <p data-testid="stale" class="notice" hidden>姿勢已更新，四視圖尚未重拍</p>
-      <p data-testid="pending" class="notice" role="status" hidden>AI 已更新，完成或放棄調整後套用</p>
       <p data-testid="error" class="error" role="alert" hidden></p>
     </section>
     <div class="layout">
@@ -46,6 +45,19 @@
       <aside class="side">
         <section class="editor" aria-labelledby="editor-heading">
           <h2 id="editor-heading">調整關節</h2>
+          <div class="prompt" data-testid="conflict" role="alert" hidden>
+            <p id="conflict-text"></p>
+            <div class="actions">
+              <button type="button" data-testid="conflict-load">載入 AI 版本</button>
+              <button type="button" data-testid="conflict-keep">保留我的調整</button>
+            </div>
+          </div>
+          <div class="prompt" data-testid="switch" role="status" hidden>
+            <p id="switch-text"></p>
+            <div class="actions">
+              <button type="button" data-testid="switch-confirm">放棄調整並切換</button>
+            </div>
+          </div>
           <label class="joint">
             <span>關節</span>
             <select id="joint" data-testid="joint-select" disabled>
@@ -71,11 +83,26 @@
           </div>
           <h3>未儲存的變更</h3>
           <ul class="edits" data-testid="edits"></ul>
-          <p class="note">調整只保留在這個網頁，目前還無法儲存，關閉或重新整理網頁就會遺失。</p>
+          <p class="save-target">儲存到 <code data-testid="save-target"></code></p>
+          <div class="actions">
+            <button type="button" data-testid="reshoot" disabled>重拍</button>
+            <button type="button" class="primary" data-testid="save" disabled>儲存</button>
+          </div>
+          <div class="result" data-testid="notice" role="status" hidden>
+            <p id="notice-text"></p>
+            <p id="saved" class="saved" hidden>
+              <code data-testid="saved-path"></code>
+              <button type="button" id="copy-path">複製路徑</button>
+            </p>
+          </div>
+          <p class="note">
+            按「儲存」才會寫入姿勢檔，「重拍」只產生四視圖。關閉或重新整理網頁會遺失未儲存的調整。
+          </p>
         </section>
         <figure class="shot">
           <figcaption>
             <span id="history-tag" class="tag" hidden>歷次紀錄</span>
+            <span id="reshoot-tag" class="tag" data-testid="reshoot-tag" hidden></span>
             <span id="shot-caption"></span>
             <button type="button" id="latest" hidden>返回最新</button>
           </figcaption>

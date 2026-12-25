@@ -532,7 +532,10 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
   // The page title follows every state, even during a drag, which holds the text above the view.
   const poseId = (id) =>
     page.waitForFunction((id) => document.title.startsWith(id + ' ·'), id, { timeout: 5000 });
-  const pending = page.getByTestId('pending');
+  // With unsaved edits, a rewrite of the same file raises the conflict prompt, another pose the
+  // switch prompt.
+  const conflict = page.getByTestId('conflict');
+  const switching = page.getByTestId('switch');
 
   await t.test('without edits an AI update applies at once', async () => {
     current = write(base);
@@ -540,7 +543,7 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await posed(current);
     current = write({ ...base, bones: { rightUpperArm: [-10, 10, 40] } });
     await posed(current, null, 5000);
-    assert.equal(await pending.isHidden(), true);
+    assert.equal(await conflict.isHidden(), true);
   });
 
   await t.test('an AI rewrite during edits waits until the edits are undone', async () => {
@@ -548,13 +551,13 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await rotate('red', 0, 20);
     const old = current;
     current = write({ ...base, bones: { rightUpperArm: [-10, 10, 30] } });
-    await pending.waitFor({ state: 'visible', timeout: 5000 });
+    await conflict.waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await version(), old);
     assert.deepEqual(await edits(), ['head']);
     // The update already arrived: undo shows it right away, without waiting for another one.
     await page.getByTestId('undo').click();
     assert.equal(await version(), current);
-    assert.equal(await pending.isHidden(), true);
+    assert.equal(await conflict.isHidden(), true);
     assert.deepEqual(await edits(), []);
   });
 
@@ -605,14 +608,14 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await poseId('edit-pose');
     await page.waitForTimeout(300);
     assert.equal(await version(), old);
-    assert.equal(await pending.isHidden(), true);
+    assert.equal(await conflict.isHidden(), true);
     await page.mouse.up();
-    assert.equal(await pending.isVisible(), true);
+    assert.equal(await conflict.isVisible(), true);
     assert.equal(await version(), old);
     assert.deepEqual(await edits(), ['head']);
     await page.getByTestId('discard').click();
     assert.equal(await version(), current);
-    assert.equal(await pending.isHidden(), true);
+    assert.equal(await conflict.isHidden(), true);
   });
 
   await t.test('a switch to another pose waits behind edits; discard follows it', async () => {
@@ -623,14 +626,14 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     writeFileSync(other, text({ ...base, id: 'other-pose' }));
     await record(other, v1);
     await poseId('other-pose');
-    await pending.waitFor({ state: 'visible', timeout: 5000 });
+    await switching.waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await version(), old);
     assert.deepEqual(await edits(), ['head']);
     await page.getByTestId('discard').click();
     current = readSource(other).version;
     assert.equal(await version(), current);
     assert.equal(await selected(), '');
-    assert.equal(await pending.isHidden(), true);
+    assert.equal(await switching.isHidden(), true);
   });
 
   await t.test('touch: a second finger or a cancel never breaks a ring drag', async () => {

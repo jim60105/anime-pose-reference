@@ -44,6 +44,14 @@ For hand poses, start with `relaxed`, `open`, `fist`, `peace`, or `point`, then 
 | Right side | Check how the knees and elbows bend and where the soles meet the ground. |
 | Top | Check palm contact and front-to-back spacing. |
 
+## Continue after manual edits in Pose Studio
+
+The user may rotate joints in the `studio` web page and save them into the same pose file.
+
+- Re-read the pose file before every change. Angles that differ from what you last wrote are the user's decisions. Keep them unless the user asks you to change them.
+- An entry missing from `ikTargets` was released by a manual edit. Do not add it back.
+- Edits to a built-in pose are saved as a new file under `out/.studio/poses/`. If the user says they saved but the original file is unchanged, read the newest `run.json` under `out/.studio/runs/` whose `source` is `studio`, then continue with its `poseFile`.
+
 ## Coordinate and rotation conventions
 
 | Setting | Guidance |
