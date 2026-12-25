@@ -7,7 +7,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { VRMHumanBoneName, VRMUtils } from '@pixiv/three-vrm';
-import { editedAngles, releasedTargets, type TargetKey } from '../edits.js';
+import { editedAngles, releasedTargets, solvedReference, type TargetKey } from '../edits.js';
 import {
   bendDirection,
   chains,
@@ -850,14 +850,7 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
     for (const name of active.pair) {
       const solved = posed.solvedBones[name];
       if (!solved) continue;
-      let previous = active.previous[name]!;
-      // solvedBones is already fitted to the limits. Near the press angles a twist can bring back the
-      // other representation; keep the fitted one when only it stays within the limits.
-      if (
-        limitWarnings(name, solved, previous, limits, false).length &&
-        !limitWarnings(name, solved, solved, limits, false).length
-      )
-        previous = solved;
+      const previous = solvedReference(name, solved, active.previous[name]!, limits);
       temp[name] = editedAngles(name, solved, previous, limits, clamp);
       warnings[name] = limitWarnings(name, solved, previous, limits, clamp);
     }
@@ -971,9 +964,12 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
     committed = false;
     const controls = view.controls;
     if (!transform || !controls || !renderer) return;
+    const press = event.button === 0 && pointers.size === 1 && interactive();
+    // Rotation rings keep their priority over the markers under them, as before.
+    const ring = press && transform.mode === 'rotate' && !!transform.object && hover(event);
     // With the move tool a wrist or ankle marker is dragged directly. It wins over the arrows, whose
     // hit areas start right at the marker and reach well beyond it.
-    if (event.button === 0 && pointers.size === 1 && tool === 'move' && interactive()) {
+    if (press && !ring && tool === 'move') {
       const choice = markerAt(event);
       if (choice && ends[choice]) {
         setSelected(choice, true);
@@ -993,24 +989,27 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
     }
     // Pointers left over from a camera gesture keep it a camera gesture, so OrbitControls always
     // sees their release.
-    if (event.button === 0 && pointers.size === 1 && transform.object && interactive()) {
-      const { x, y, width, height } = pointerOnCanvas(event);
-      transform.enabled = true;
-      transform.getHelper().updateMatrixWorld(true);
-      // pointerHover takes normalized device coordinates, not pixels.
-      transform.pointerHover({
-        x: (x / width) * 2 - 1,
-        y: -(y / height) * 2 + 1,
-        button: 0,
-      } as unknown as PointerEvent);
-      if (transform.axis !== null) {
-        gesture.gizmo = true;
-        controls.enabled = false;
-        return;
-      }
+    if (press && transform.object && (ring || hover(event))) {
+      gesture.gizmo = true;
+      controls.enabled = false;
+      return;
     }
     // Camera gesture: a later finger landing on the control must not start a drag.
     transform.enabled = false;
+  }
+  /** Whether the pointer is on a handle of the control; leaves the control enabled. */
+  function hover(event: PointerEvent) {
+    if (!transform) return false;
+    const { x, y, width, height } = pointerOnCanvas(event);
+    transform.enabled = true;
+    transform.getHelper().updateMatrixWorld(true);
+    // pointerHover takes normalized device coordinates, not pixels.
+    transform.pointerHover({
+      x: (x / width) * 2 - 1,
+      y: -(y / height) * 2 + 1,
+      button: 0,
+    } as unknown as PointerEvent);
+    return transform.axis !== null;
   }
   function onPointerMove(event: PointerEvent) {
     if (!gesture) return;

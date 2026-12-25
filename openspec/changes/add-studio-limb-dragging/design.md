@@ -69,7 +69,7 @@ export function targetFromWorld(
 
 - 移動工具為預設。直接拖曳適用於 `leftHand`、`rightHand`、`leftFoot`、`rightFoot` 的標記，命中範圍與重疊時的選取順序沿用 `add-studio-joint-rotation`。
 - 3D 視角選取末端時，將 `TransformControls` 設為 `translate` 與 `world`，附加到已加入場景、位於末端的空物件，`showXY`、`showYZ`、`showXZ` 設為 `false`，只留三個單軸控制。中央控制的名稱含 `XY`，也會一併隱藏，自由移動由直接拖曳標記提供。位移經由上述第 4、5 步求解。放開後將空物件移回實際末端。2D 視角將固定軸的 `showX`、`showY` 或 `showZ` 設為 `false`。切換到旋轉控制前將三者恢復為 `true`，否則會隱藏對應的旋轉環。
-- 移動工具中，按下的位置同時落在可拖曳的標記與箭頭上時，標記優先，因為箭頭的命中範圍從標記中心開始向外延伸。
+- 移動工具中，按下的位置同時落在可拖曳的標記與箭頭上時，標記優先，因為箭頭的命中範圍從標記中心開始向外延伸。按下的位置落在其他關節的旋轉圓環上時，則照舊由圓環優先，避免圓環在畫面上蓋住手腕或腳踝時無法旋轉。
 - 選取其他關節或使用旋轉工具時，沿用旋轉控制。快速鍵 `G` 為移動、`R` 為旋轉，焦點位於輸入元件時不攔截。
 - 供測試使用的 `data-testid`：`view-3d`、`view-front`、`view-side`、`view-top`、`tool-move`、`tool-rotate`。按鈕以 `aria-pressed` 表示狀態。
 

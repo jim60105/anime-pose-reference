@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Object3D, Quaternion, Vector3 } from 'three';
-import { editedAngles } from '../dist/edits.js';
+import { editedAngles, solvedReference } from '../dist/edits.js';
 import {
   applyIK,
   bendDirection,
@@ -410,4 +410,28 @@ test('bend direction of a limb and the IK target of a world point', () => {
     near(new Vector3(...t.offset).applyQuaternion(q).add(hips.getWorldPosition(point())), goal);
     near(new Vector3(...t.poleDirection).applyQuaternion(q), pole);
   }
+});
+
+test('a dragged limb keeps the fitted angles when the nearest form exceeds the limits more', () => {
+  const limits = loadLimits();
+  const same = (a, b) =>
+    assert.ok(
+      Math.abs(localRotation(a, false).dot(localRotation(b, false))) >= 1 - 1e-12,
+      `${a} vs ${b}`,
+    );
+  // Legal fitted elbow; next to the press angles the other form breaks the X limit.
+  const fitted = [-80, -120, 100];
+  const press = [0, -10, -4];
+  same(fitted, [100, -60, -80]);
+  assert.deepEqual(editedAngles('leftLowerArm', fitted, press, limits, false), [100, -60, -80]);
+  assert.deepEqual(solvedReference('leftLowerArm', fitted, press, limits), fitted);
+  assert.deepEqual(editedAngles('leftLowerArm', fitted, fitted, limits, true), fitted);
+  // Both forms exceed narrow limits; the fitted one exceeds them less and wins.
+  const narrow = { leftLowerArm: { x: [-10, 10], y: [-30, 30], z: [-10, 10] } };
+  const solved = [20, 40, 20];
+  const near = [-160, 140, -160];
+  assert.deepEqual(solvedReference('leftLowerArm', solved, near, narrow), solved);
+  // Without a difference the press angles stay the reference, so small drags keep their branch.
+  assert.deepEqual(solvedReference('leftLowerArm', [1, -121, -3], [0, -120, -4], limits), [0, -120, -4]);
+  assert.deepEqual(solvedReference('head', [0, 10, 0], [0, 0, 0], limits), [0, 0, 0]);
 });

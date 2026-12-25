@@ -368,10 +368,20 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
   let current = write(base);
   await record(live, v1);
   await posed(current, (await state()).current.modelKey);
+  // Canvas pixels; unlike page pixels they ignore the scroll position.
+  const onCanvas = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  // The framing of a freshly loaded model, to recognize it again after a model change.
+  const framed = await markers();
+  let frontScale = 0;
   assert.equal(await pressed('view-3d'), 'true');
   assert.equal(await pressed('tool-move'), 'true');
 
   await t.test('switching views keeps the pose, the edits and the 3D camera', async () => {
+    // An orbited 3D camera, so a re-framed one would show.
+    const corner = await emptySpot();
+    await drag(corner, { x: corner.x + 90, y: corner.y + 20 });
+    const orbited = await markers();
+    assert.ok(onCanvas(orbited.head, framed.head) > 10, 'orbited');
     await clickJoint('head');
     assert.equal(await control(), 'rotate x y z');
     const values = await turn('red', 0, 4);
@@ -386,6 +396,7 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
       unchanged(shown, now);
       const { scale, residual } = mapping(name, now);
       assert.ok(scale > 50 && residual < 1, `${name}: ${scale} ${residual}`);
+      if (name === 'front') frontScale = scale;
       assert.deepEqual(await edits(), ['head']);
     }
     await view('front');
@@ -403,11 +414,26 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
       assert.ok(Math.abs(dx - shifts[0][0]) < 0.5 && Math.abs(dy - shifts[0][1]) < 0.5);
     unchanged(front, panned);
     assert.deepEqual(await edits(), ['head']);
+    // Zoomed as well; both survive a visit to another view.
+    await page.mouse.move(front.hips.px, front.hips.py);
+    await page.mouse.wheel(0, 200);
+    await sleep(100);
+    const zoomed = await markers();
+    assert.ok(mapping('front', zoomed).scale < frontScale * 0.95, 'zoomed out');
     await view('3d');
     const back = await markers();
     for (const name of Object.keys(shown))
       assert.ok(screenGap(back[name], shown[name]) < 0.5, `${name} moved on screen`);
+    await view('front');
+    const again = await markers();
+    for (const name of Object.keys(zoomed))
+      assert.ok(screenGap(again[name], zoomed[name]) < 0.5, `${name} lost the front pan or zoom`);
+    await view('3d');
     await page.getByTestId('discard').click();
+    // Orbit back, so later subtests see the framed camera.
+    await drag({ x: corner.x + 90, y: corner.y + 20 }, corner);
+    const restored = await markers();
+    assert.ok(onCanvas(restored.head, framed.head) < 0.5, 'orbited back');
   });
 
   await t.test('2D views move the wrist in their own plane only, also beyond reach', async () => {
@@ -447,6 +473,10 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
       now = await markers();
       check(now, 'far');
       assert.ok(Math.abs(angleAt(now[upper], now[lower], now[hand]) - 180) < 1, `${name} stretched`);
+      // The nearest reachable spot: on the screen line from the shoulder towards the pointer.
+      const heading = (from, x, y) => Math.atan2(y - from.py, x - from.px);
+      const off = heading(now[upper], now[hand].px, now[hand].py) - heading(now[upper], far.x, far.y);
+      assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.02, `${name} heading ${off}`);
       const back = at(before[hand], -15, 20);
       await page.mouse.move(back.x, back.y, { steps: 4 });
       now = await markers();
@@ -652,7 +682,55 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
     current = readSource(live).version;
   });
 
-  await t.test('single-axis arrows: X moves only X; 2D views offer no fixed axis', async () => {
+  /**
+   * Drags the selected wrist on the arrow of `color` in small steps until it has moved 1 cm, so the
+   * target stays within reach however foreshortened the arrow is; only coordinate `axis` may change.
+   */
+  async function arrowDrag(color, axis) {
+    const before = await markers();
+    const hand = at(before.leftHand);
+    const { kinds, box } = await handle(color, { near: hand, radius: 160 });
+    // Points of the arrow away from every marker, so the press cannot start a marker drag.
+    const points = kinds[color]
+      .map(([x, y]) => ({ x: box.x + x, y: box.y + y }))
+      .filter((p) =>
+        Object.values(before).every((m) => !m.shown || Math.hypot(m.px - p.x, m.py - p.y) > 20),
+      );
+    assert.ok(points.length > 10, `${color} arrow visible`);
+    const from = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+    const tip = points.reduce((f, p) => (from(p, hand) > from(f, hand) ? p : f));
+    const middle = { x: (hand.x + tip.x) / 2, y: (hand.y + tip.y) / 2 };
+    const grip = points.reduce((f, p) => (from(p, middle) < from(f, middle) ? p : f));
+    const n = from(tip, hand);
+    const others = [0, 1, 2].filter((i) => i !== axis);
+    await page.mouse.move(grip.x, grip.y);
+    await page.mouse.down();
+    let moved = [0, 0, 0];
+    for (let i = 1; i <= 20 && Math.abs(moved[axis]) < 0.01; i++) {
+      await page.mouse.move(
+        grip.x + ((tip.x - hand.x) / n) * 2 * i,
+        grip.y + ((tip.y - hand.y) / n) * 2 * i,
+      );
+      moved = delta(before.leftHand, (await markers()).leftHand);
+      assert.ok(
+        others.every((k) => Math.abs(moved[k]) <= 0.001),
+        `${color}: ${moved}`,
+      );
+    }
+    await page.mouse.up();
+    await frames();
+    moved = delta(before.leftHand, (await markers()).leftHand);
+    assert.ok(Math.abs(moved[axis]) >= 0.01, `${color}: ${moved}`);
+    assert.ok(
+      others.every((k) => Math.abs(moved[k]) <= 0.001),
+      `${color}: ${moved}`,
+    );
+    assert.deepEqual(await edits(), ['leftUpperArm', 'leftLowerArm']);
+    assert.equal(await selected(), 'leftHand');
+    await page.getByTestId('discard').click();
+  }
+
+  await t.test('single-axis arrows move one world axis; 2D views offer no fixed axis', async () => {
     await reset();
     current = write(base);
     await record(live, v1);
@@ -660,60 +738,18 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
     await view('3d');
     await clickJoint('leftHand');
     assert.equal(await control(), 'translate x y z');
-    const before = await markers();
-    const hand = at(before.leftHand);
-    const { kinds, box } = await handle('red', { near: hand, radius: 160 });
-    // Points of the red arrow away from every marker, so the press cannot start a marker drag.
-    const red = kinds.red
-      .map(([x, y]) => ({ x: box.x + x, y: box.y + y }))
-      .filter((p) =>
-        Object.values(before).every((m) => !m.shown || Math.hypot(m.px - p.x, m.py - p.y) > 20),
-      );
-    assert.ok(red.length > 10, 'red arrow visible');
-    const tip = red.reduce((f, p) =>
-      Math.hypot(p.x - hand.x, p.y - hand.y) > Math.hypot(f.x - hand.x, f.y - hand.y) ? p : f,
-    );
-    const grip = red.reduce((f, p) =>
-      Math.hypot(p.x - (hand.x + tip.x) / 2, p.y - (hand.y + tip.y) / 2) <
-      Math.hypot(f.x - (hand.x + tip.x) / 2, f.y - (hand.y + tip.y) / 2)
-        ? p
-        : f,
-    );
-    const n = Math.hypot(tip.x - hand.x, tip.y - hand.y);
-    // Small steps along the arrow until the wrist has moved 1 cm, so the target stays within reach
-    // however foreshortened the arrow is.
-    await page.mouse.move(grip.x, grip.y);
-    await page.mouse.down();
-    let moved = [0, 0, 0];
-    for (let i = 1; i <= 20 && Math.abs(moved[0]) < 0.01; i++) {
-      await page.mouse.move(
-        grip.x + ((tip.x - hand.x) / n) * 2 * i,
-        grip.y + ((tip.y - hand.y) / n) * 2 * i,
-      );
-      moved = delta(before.leftHand, (await markers()).leftHand);
-      assert.ok(Math.abs(moved[1]) <= 0.001 && Math.abs(moved[2]) <= 0.001, `${moved}`);
-    }
-    await page.mouse.up();
-    await frames();
-    moved = delta(before.leftHand, (await markers()).leftHand);
-    assert.ok(Math.abs(moved[0]) >= 0.01, `${moved}`);
-    assert.ok(Math.abs(moved[1]) <= 0.001 && Math.abs(moved[2]) <= 0.001, `${moved}`);
-    assert.deepEqual(await edits(), ['leftUpperArm', 'leftLowerArm']);
-    assert.equal(await selected(), 'leftHand');
-    await page.getByTestId('discard').click();
-
-    for (const [name, axes, hidden] of [
-      ['front', 'translate x y', 'blue'],
-      ['side', 'translate y z', 'red'],
-      ['top', 'translate x z', 'green'],
+    await arrowDrag('red', 0);
+    await arrowDrag('blue', 2);
+    for (const [name, axes] of [
+      ['front', 'translate x y'],
+      ['side', 'translate y z'],
+      ['top', 'translate x z'],
     ]) {
       await view(name);
       assert.equal(await control(), axes);
-      const m = (await markers()).leftHand;
-      const { kinds: seen } = await handle('red', { near: at(m), radius: 160 });
-      assert.equal(seen[hidden].length, 0, `${name} shows ${hidden}`);
     }
     await view('front');
+    await arrowDrag('green', 1);
     // The move tool rotates joints that cannot move.
     await clickJoint('head');
     assert.equal(await control(), 'rotate x y z');
@@ -827,14 +863,59 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
     await touchContext.close();
   });
 
-  await t.test('VRM 0.x: a model loaded in a 2D view is fitted; a front drag keeps Z', async () => {
+  await t.test('rings over a wrist marker still rotate with the move tool', async () => {
     await reset();
     await view('front');
+    await clickJoint('leftLowerArm');
+    assert.equal(await control(), 'rotate x y z');
+    // The rings keep their size on screen while the body shrinks, so zoom until one crosses the
+    // wrist marker.
+    let spot = null;
+    const box = await canvas.boundingBox();
+    for (let i = 0; i < 24 && !spot; i++) {
+      const shown = await markers();
+      const hand = at(shown.leftHand);
+      const { kinds } = await handle('red', { near: hand, radius: 9 });
+      const ring = [...kinds.red, ...kinds.green, ...kinds.blue][0];
+      if (ring) spot = { x: box.x + ring[0], y: box.y + ring[1], hand };
+      else {
+        await page.mouse.move(shown.leftLowerArm.px, shown.leftLowerArm.py);
+        await page.mouse.wheel(0, i < 12 ? 120 : -120);
+        await sleep(50);
+      }
+    }
+    assert.ok(spot, 'no ring crosses the wrist marker');
+    assert.ok(Math.hypot(spot.x - spot.hand.x, spot.y - spot.hand.y) < 10);
+    await drag(spot, { x: spot.x + 18, y: spot.y + 18 }, { steps: 6 });
+    // A wrist drag would have edited the upper arm too and selected the wrist.
+    assert.equal(await selected(), 'leftLowerArm');
+    assert.deepEqual(await edits(), ['leftLowerArm']);
+    await page.getByTestId('discard').click();
+  });
+
+  await t.test('VRM 0.x: a model loaded in a 2D view is fitted; a front drag keeps Z', async () => {
+    await reset();
+    // Orbit the 3D camera and pan and zoom the front view, so neither framing matches a fresh one.
+    await view('3d');
+    const corner = await emptySpot();
+    await drag(corner, { x: corner.x + 120, y: corner.y + 30 });
+    await view('front');
+    await drag(corner, { x: corner.x + 70, y: corner.y + 50 });
+    const hips = (await markers()).hips;
+    await page.mouse.move(hips.px, hips.py);
+    await page.mouse.wheel(0, 300);
+    await sleep(100);
+    assert.ok(Math.abs(mapping('front', await markers()).scale - frontScale) > frontScale * 0.05);
     current = write(base);
     await record(live, v0);
     await posed(current, (await state()).current.modelKey);
     const before = await markers();
-    assert.ok(before.leftHand.shown && before.head.shown, 'markers on screen');
+    // Fitted again: the scale of the first fit, every body marker inside the canvas.
+    assert.ok(Math.abs(mapping('front', before).scale - frontScale) < frontScale * 0.02, 'refitted');
+    const box = await canvas.boundingBox();
+    for (const m of Object.values(before))
+      if (m.shown)
+        assert.ok(m.x > 0 && m.x < box.width && m.y > 0 && m.y < box.height, `${m.name} off canvas`);
     const to = at(before.leftHand, -20, -30);
     await drag(at(before.leftHand), to);
     const after = await markers();
@@ -846,10 +927,11 @@ test('wrists and ankles drag in 3D and in three 2D views', async (t) => {
     assert.ok(screenGap(after.leftHand, { px: to.x, py: to.y }) < 2);
     assert.deepEqual(await edits(), ['leftUpperArm', 'leftLowerArm']);
     await page.getByTestId('discard').click();
-    // The 3D camera was framed on the new model too.
+    // The 3D camera was framed on the new model too, exactly like the first model.
     await view('3d');
     const shown = await markers();
-    assert.ok(['head', 'hips', 'leftFoot', 'rightHand'].every((name) => shown[name].shown));
+    for (const name of ['head', 'hips', 'leftFoot', 'rightHand'])
+      assert.ok(onCanvas(shown[name], framed[name]) < 2, `${name} not framed`);
   });
 
   assert.deepEqual(pageErrors, []);

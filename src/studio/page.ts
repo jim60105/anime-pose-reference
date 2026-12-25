@@ -791,18 +791,25 @@ const toolHints: Record<Tool, string> = {
   move: '移動工具：拖曳手腕或腳踝的圓點，或拖曳箭頭沿單一座標軸移動，手肘與膝蓋自動彎曲。其他關節顯示旋轉圓環。',
   rotate: '旋轉工具：點選圓點選取關節，拖曳彩色圓環旋轉。',
 };
-const viewHints: Record<ViewName, string> = {
+// Only drags of wrists and ankles keep the plane; a ring rotation moves children in all three axes.
+const planeHints: Record<ViewName, string> = {
+  '3d': '',
+  front: '在正面視角拖曳手腕或腳踝只改變 X 與 Y。',
+  side: '在側面視角拖曳手腕或腳踝只改變 Y 與 Z。',
+  top: '在俯視視角拖曳手腕或腳踝只改變 X 與 Z。',
+};
+const cameraHints: Record<ViewName, string> = {
   '3d': '拖曳空白處環視，右鍵或雙指拖曳平移，滾輪或雙指縮放。',
-  front: '正面視角只改變 X 與 Y。拖曳空白處平移，滾輪或雙指縮放。',
-  side: '側面視角只改變 Y 與 Z。拖曳空白處平移，滾輪或雙指縮放。',
-  top: '俯視視角只改變 X 與 Z。拖曳空白處平移，滾輪或雙指縮放。',
+  front: '拖曳空白處平移，滾輪或雙指縮放。',
+  side: '拖曳空白處平移，滾輪或雙指縮放。',
+  top: '拖曳空白處平移，滾輪或雙指縮放。',
 };
 function renderTools() {
   for (const button of viewButtons)
     button.setAttribute('aria-pressed', String(button.dataset.view === view));
   for (const button of toolButtons)
     button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
-  hint.textContent = toolHints[tool] + viewHints[view];
+  hint.textContent = toolHints[tool] + (tool === 'move' ? planeHints[view] : '') + cameraHints[view];
 }
 function setTool(next: Tool) {
   tool = next;
