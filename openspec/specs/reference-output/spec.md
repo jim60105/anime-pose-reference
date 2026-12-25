@@ -2,7 +2,7 @@
 
 ## Purpose
 
-區分供修姿檢查的四視圖與正式控制圖，確保後者共用相機、解析度和可追溯的關節投影。用於檢查姿勢結構、重現視角並對接繪圖工作流程。
+區分供修姿檢查的四視圖與正式控制圖，讓後者共用相機、解析度與可追溯的關節投影，以便檢查姿勢結構、重現視角並銜接繪圖工作流程。
 
 ## Requirements
 
@@ -173,7 +173,7 @@ render SHALL 以同一相機與解析度提供彩圖、黑白剪影、線性深�
 
 ### Requirement: 求解診斷與純 FK 重播
 
-有有效目標時，系統 SHALL 在 `report.json` 和 `keypoints.json` 依目標回報 `ik`，僅 `render` 另存 `resolved.json` 並列入 `files`。
+指定有效目標時，系統 SHALL 在 `report.json` 和 `keypoints.json` 依目標回報 `ik`，僅 `render` 另存 `resolved.json` 並列入 `files`。
 
 #### Scenario: 區分距離與角度限制
 
