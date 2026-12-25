@@ -65,13 +65,29 @@ test('relative inheritance, presets, override and limits', () => {
   assert.equal(p.camera.focalLengthMm, 64);
   assert.deepEqual(p.camera.resolution, [768, 1024]);
   assert.deepEqual(expand(p).rightIndexDistal, [1, 2, 3]);
-  assert.equal(expand(p).rightRingDistal[2], 60);
+  assert.deepEqual(
+    expand(p).rightRingDistal,
+    expand({ handPreset: { right: 'fist' }, bones: {} }).rightRingDistal,
+  );
   assert.equal(check(p).warnings[0].value, 160);
   assert.equal(check(p, true).pose.bones.leftLowerLeg[0], 135);
   assert.equal(p.bones.leftLowerLeg[0], 160);
   const custom = join(dir, 'limits.json');
   writeFileSync(custom, '{"leftLowerLeg":{"x":[0,100]}}');
   assert.equal(check(p, true, custom).pose.bones.leftLowerLeg[0], 100);
+});
+test('hand presets are mirror images', () => {
+  for (const style of ['relaxed', 'open', 'fist', 'peace', 'point']) {
+    const left = expand({ handPreset: { left: style }, bones: {} });
+    const right = expand({ handPreset: { right: style }, bones: {} });
+    assert.equal(Object.keys(left).length, 15, style);
+    assert.equal(Object.keys(right).length, 15, style);
+    for (const [name, [x, y, z]] of Object.entries(left)) {
+      const mirrored = right[name.replace(/^left/, 'right')];
+      assert.deepEqual(mirrored, [x, -y || 0, -z || 0], style + ' ' + name);
+      for (const v of [x, y, z, ...mirrored]) assert.ok(!Object.is(v, -0), style + ' ' + name);
+    }
+  }
 });
 test('reject malformed input and cycles', () => {
   for (const spec of [

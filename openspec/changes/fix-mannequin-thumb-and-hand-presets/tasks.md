@@ -9,8 +9,8 @@
 
 ## 2. 手勢角度表
 
-- [ ] 2.1 依 D2 在 `src/pose.ts` 照抄 `presetAngles` 程式碼並改寫 `expand`。驗證：`npm run build` 成功；`node -e "import('./dist/pose.js').then(m => console.log(JSON.stringify(m.expand({ handPreset: { right: 'fist' }, bones: {} }).rightThumbProximal)))"` 印出 `[0,-40,0]`。
-- [ ] 2.2 依 D3 修改 `test/pose.test.mjs` 的寫死角度斷言，並新增 `hand presets are mirror images`。驗證：`node --test test/pose.test.mjs` 通過。
+- [x] 2.1 依 D2 在 `src/pose.ts` 照抄 `presetAngles` 程式碼並改寫 `expand`。驗證：`npm run build` 成功；`node -e "import('./dist/pose.js').then(m => console.log(JSON.stringify(m.expand({ handPreset: { right: 'fist' }, bones: {} }).rightThumbProximal)))"` 印出 `[0,-40,0]`。
+- [x] 2.2 依 D3 修改 `test/pose.test.mjs` 的寫死角度斷言，並新增 `hand presets are mirror images`。驗證：`node --test test/pose.test.mjs` 通過。
 - [ ] 2.3 實作者自查拇指：以 D6 的姿勢檔範本對 `fist`、`peace`、`point` 各渲染一次人偶右手（`env -u ANIME_POSE_MODEL ANIME_POSE_STUDIO_DIR=out/hand-review/studio node dist/cli.js render <檔案> --out out/hand-review/<手勢>`），開啟 `color.png` 確認拇指露在彎起的手指上、沒有陷進手掌。驗證：三張圖存在；若拇指陷進手掌，停止並回報，不自行改 D1 或 D2 的數值。
 
 ## 3. 圖片、文件與整合
