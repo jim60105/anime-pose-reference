@@ -2,7 +2,7 @@
 
 ## 1. IK 輔助函式
 
-- [ ] 1.1 依 `design.md` 在 `src/ik.ts` 新增 `clampToPlane`、`bendDirection`、`targetFromWorld`。在 `test/ik.test.mjs` 以固定種子的隨機姿勢測試三個固定軸與兩種 VRM 版本：接上 `applyIK` 後第三軸偏移與末端誤差小於 1e-9 公尺，涵蓋過遠、過近、平面分量為零、肢體打直與旋轉後的髖部。執行 `npm run build && node --test test/ik.test.mjs`，全部通過。
+- [x] 1.1 依 `design.md` 在 `src/ik.ts` 新增 `clampToPlane`、`bendDirection`、`targetFromWorld`。在 `test/ik.test.mjs` 以固定種子的隨機姿勢測試三個固定軸與兩種 VRM 版本：接上 `applyIK` 後第三軸偏移與末端誤差小於 1e-9 公尺，涵蓋過遠、過近、平面分量為零、肢體打直與旋轉後的髖部。執行 `npm run build && node --test test/ik.test.mjs`，全部通過。
 
 ## 2. 視角
 
