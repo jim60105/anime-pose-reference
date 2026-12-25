@@ -32,12 +32,42 @@
       <main id="viewport">
         <h2 class="visually-hidden">3D 姿勢</h2>
         <div class="toolbar">
+          <div class="segmented" role="group" aria-label="視角">
+            <button type="button" data-testid="view-3d" data-view="3d" aria-pressed="true">3D</button>
+            <button type="button" data-testid="view-front" data-view="front" aria-pressed="false">
+              正面 XY
+            </button>
+            <button type="button" data-testid="view-side" data-view="side" aria-pressed="false">
+              側面 YZ
+            </button>
+            <button type="button" data-testid="view-top" data-view="top" aria-pressed="false">
+              俯視 XZ
+            </button>
+          </div>
+          <div class="segmented" role="group" aria-label="工具">
+            <button
+              type="button"
+              data-testid="tool-move"
+              data-tool="move"
+              aria-pressed="true"
+              aria-keyshortcuts="G"
+            >
+              移動 G
+            </button>
+            <button
+              type="button"
+              data-testid="tool-rotate"
+              data-tool="rotate"
+              aria-pressed="false"
+              aria-keyshortcuts="R"
+            >
+              旋轉 R
+            </button>
+          </div>
           <button type="button" id="fingers" data-testid="fingers" aria-pressed="false">顯示手指</button>
-          <p class="hint">
-            點選圓點選取關節，拖曳彩色圓環旋轉。拖曳空白處環視，右鍵或雙指拖曳平移，滾輪或雙指縮放
-          </p>
         </div>
         <div id="stage" class="stage-host"></div>
+        <p class="hint" id="hint" data-testid="hint"></p>
         <p class="legend">
           <span class="swatch left"></span>角色左側 <span class="swatch right"></span>角色右側
         </p>
