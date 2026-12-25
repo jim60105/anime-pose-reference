@@ -273,7 +273,7 @@ export function writeMToonVrm0(source, destination) {
 
 ## 人工審查：MToon 目視比對
 
-這份審查由使用者執行，屬於人工判斷，不寫成自動化需求，也不提交任何結果。實作完成後，使用者以 `characters/` 中的本機授權 MToon 模型，用同一姿勢與相機，比對修改前後的 `render --style vrm` 彩圖，以及網頁 3D 畫面。確認項目如下：
+使用者同意實作代理檢視本機授權模型的渲染結果，因此這份審查由實作代理執行。審查屬於人工判斷，不寫成自動化需求，也不提交任何結果。實作代理在修改前後，以 `characters/` 中的本機授權 MToon 模型，用同一姿勢與相機比對 `render --style vrm` 彩圖，再比對網頁 3D 畫面。除了 standing-neutral，也比對舉起右手的 wave-casual 及其半身構圖。確認項目如下：
 
 - 膚色不再泛白，腮紅仍然可見。
 - 頸部陰影與布料皺褶重新出現。

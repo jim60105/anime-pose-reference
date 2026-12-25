@@ -113,7 +113,7 @@ node dist/cli.js render out/waist/resolved.json --svg-reference --out out/replay
 | --- | --- | --- |
 | preview | debug_sheet.png | 主相機視角、正面、角色右側與 45° 俯視四張圖，並以顏色區分左右 |
 | preview | report.json | 關節的世界座標、深度區間、邊界、缺少的骨骼、角度警告與裁切狀況。`framing` 記錄投影外框在畫面內的寬、高與面積比例 |
-| render | color.png | 以三點打光渲染。`--style vrm` 保留模型材質，`mannequin` 改用灰模 |
+| render | color.png | `--style vrm` 保留模型材質，模型含 MToon 材質時只用一盞強度 π 的方向光，否則以三點打光。`mannequin` 改用灰模，以三點打光 |
 | render | silhouette.png | 不透明的純黑背景與純白前景 |
 | render | depth.png | 以相機空間的線性距離編碼。變形後最近的頂點為 255，最遠約為 38，背景為 0。最近或最遠的頂點若被遮擋，該值就不會出現在圖上 |
 | render | normal.png | 以 RGB 表示視角空間的 XYZ 法線，+Z 朝向相機。預設為 `--normal-x right --normal-y up`，即畫面右方與上方為正。`--normal-x left` 只反轉前景的紅色通道，不會鏡射影像；可搭配 `--normal-y down` 反轉綠色通道 |
