@@ -22,7 +22,7 @@ CLI SHALL 提供 `import <file>`，把 `Version` 為 1 的 VRoid Studio `.vroidp
 - **THEN** 指令以非零狀態結束，既有檔案內容不變
 
 ### Requirement: 身體骨骼的旋轉換算
-系統 SHALL 把每根骨骼的 Unity 四元數 `(x, y, z, w)` 換成 `(x, -y, -z, w)`，再轉成以 T 姿勢為基準的局部 XYZ 角度（度），四捨五入到小數三位。骨骼名稱取 Unity 名稱並把首字改為小寫，例如 `LeftUpperArm` 對應 `leftUpperArm`。
+系統 SHALL 把每根骨骼的 Unity 四元數 `(x, y, z, w)` 換成 `(x, -y, -z, w)`，再轉成以 T 姿勢為基準的局部 XYZ 角度（度），在等價的角度組合中選用最符合預設角度限制的一組，再四捨五入到小數三位。骨骼名稱取 Unity 名稱並把首字改為小寫，例如 `LeftUpperArm` 對應 `leftUpperArm`。
 
 #### Scenario: 已知角度
 - **WHEN** `LeftUpperArm` 為 `(0, 0, 0.5, 0.8660254)`、`RightUpperArm` 為 `(0, 0, -0.5, 0.8660254)`、`Head` 為 `(0, 0.258819, 0, 0.9659258)`

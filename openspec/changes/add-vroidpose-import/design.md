@@ -7,7 +7,8 @@
 - 格式：所有檔案都是無 BOM 的 UTF-8 JSON，頂層鍵為 `Version`（皆為 1）、`LeftHandAnimationName`、`LeftHandAnimationWeight`、`RightHandAnimationName`、`RightHandAnimationWeight`、`BoneDefinition`、`VRoidCustomData`。`BoneDefinition` 含 `HipsPosition`、`SpineControlPointDeltaPosition` 兩個向量，以及 22 根骨骼的 `{x, y, z, w}` 四元數，沒有指骨。手勢名稱的前綴都與左右相符。
 - 座標驗證：`VRoidCustomData.Types` 是 Unity `HumanBodyBones` 的列舉值（0 為 Hips、13 為 LeftUpperArm、54 為 UpperChest 等），`Positions` 是擺姿後各關節相對於 Hips 的世界座標（Unity 軸向）。規劃時把 `BoneDefinition` 的四元數從 Hips 逐層相乘，套用在 T 姿勢的靜止方向（左臂 Unity −X、右臂 +X、腿 −Y）上，52 份檔案的上臂、前臂、大腿、小腿方向與 `Positions` 的差距最大 1.0 度、平均約 0.4 度。因此這些四元數就是「以世界軸向對齊的 T 姿勢為基準」的局部旋轉，和 three-vrm 正規化骨骼的定義相同，只差 Unity 左手座標。
 - 專案端：`src/stage.ts` 的 `poseAvatar` 以 `src/ik.ts` 的 `localRotation(angles, false)` 把角度套到 VRM 1.0 正規化骨骼（+Y 上、+Z 前、角色左方 +X）。`localAngles(q, false)` 是其反函式，並避開 Three 的萬向鎖分支。`src/limits.ts` 的 `fitAngles(angles, bounds)` 在等價角度中選出最符合限制的一組。`src/pose.ts` 的 `expand` 把 `handPreset` 展開成每手 15 根 VRM 1.0 指骨，`documentJson` 把數字陣列寫在同一行，`parseSource` 驗證尚未寫入磁碟的姿勢文字。
-- 第三方讀取器 comfyui-vrm-pose-editor（MIT）對 VRM 1.0 另外右乘手調的 X 軸修正（Spine −10 度、Chest 18 度等）。上述位置驗證顯示不加修正就已吻合，所以本設計不採用那些常數，也不引用其程式碼。
+- 第三方讀取器 comfyui-vrm-pose-editor（MIT）對 VRM 1.0 另外右乘手調的 X 軸修正（Spine −10 度、Chest 18 度等）。上述位置驗證顯示不加修正就已吻合，所以本設計不採用那些常數，也不引用其程式碼。另外兩個讀取器 web-vrm-poser（k3peta，commit ce7d553）與 VRoidSuperConverter（CSTestCS，commit c968813，未見授權檔）同樣只做 `(x, -y, -z, w)`、不加修正；後者的 README 表示曾以 VRoid Studio 存出的姿勢驗證。兩者只作參考，不複製程式碼。
+- 靜止骨架：以 `Positions` 反推每根骨骼在父骨骼座標中的靜止位移，52 份檔案的結果一致，脊椎、胸、頸、頭的位移都接近 +Y（Z 分量最大約 0.014 公尺，Chest 約後傾 8 度），手臂沿 ±X、腿沿 −Y。也就是說 VRoid 的零旋轉骨架就是 T 姿勢，不存在需要修正補償的彎曲脊椎；脊椎的輕微曲線屬於骨骼位置，由各模型自己的骨架呈現。
 
 ## Goals / Non-Goals
 
@@ -101,9 +102,11 @@ bones[name] = fitAngles(localAngles(q, false), limits[name]).map(round) as Vec;
 | `w === 1` 且 `shape === 'Good'` | `fist` | 三根拇指骨，角度取 `open` 手勢的拇指 |
 | `0 < w < 1` | 不寫 | 15 根指骨，角度為該手勢的 15 根角度乘以 `w` 後 `round` |
 
+- 寫入的每個指骨向量（包含 `Good` 的三根拇指骨）都要經過 `round`，因為 `expand` 會回傳 `-0`（例如右手 `open` 拇指的 `[0, -0, 0]`），而 `node:assert/strict` 的 `deepEqual` 會區分 `-0` 與 `0`。
 - 手勢的指骨角度一律由 `expand({ handPreset: { [side]: preset }, bones: {} } as unknown as Pose)` 產生，不另寫一套角度表。`Good` 的 15 根角度是 `fist` 的結果，再以 `open` 結果的 `${side}ThumbMetacarpal`、`${side}ThumbProximal`、`${side}ThumbDistal` 取代。
 - 指骨依 `expand` 的回傳順序寫在身體骨骼之後，先左手再右手。`handPreset` 只在至少一側有值時寫入，且只含有值的那側。
 - 理由：`bones` 的指骨角度本來就優先於 `handPreset`，不必改 Schema。VRoid 在權重低於 1 時從哪個手形混合並無文件；本設計假設從 T 姿勢的平直手指（全部為 0）線性縮放，列為使用者可推翻的決定。
+- 副作用：權重低於 1 或 `Good` 的那側寫的是明確指骨，子姿勢只改 `handPreset` 時該側的手指不會改變（`Good` 只有拇指維持原值）。說明文件與 `SKILL.md` 須提醒改用指骨角度覆寫。
 - 替代方案：權重一律忽略、`Good` 對應最接近的 `fist` 並只發出警告。較簡單但會讓 37/104 隻手過度彎曲，且失去比讚的拇指。
 
 ### D5：輸出文件的欄位與順序
@@ -148,7 +151,7 @@ cli
 
 ### D7：測試
 
-新增 `test/vroid-import.test.mjs`，只匯入 `dist/` 的模組並以 `spawnSync(process.execPath, [cli, 'import', ...])` 執行 CLI，檔案只寫在 `mkdtempSync` 的暫存目錄。
+新增 `test/vroid-import.test.mjs`，只匯入 `dist/` 的模組並以 `spawnSync(process.execPath, [cli, 'import', ...], { cwd: tmp, encoding: 'utf8' })` 執行 CLI，其中 `tmp` 是 `mkdtempSync` 建立的暫存目錄，`cli` 是 `dist/cli.js` 的絕對路徑；相對的 `-o` 路徑因此落在暫存目錄內，測試不得在儲存庫內寫檔。檔案開頭以英文註解註明真實資料的來源：initialK 的 VRoid Pose Collection（<https://brand-new-tokyo.booth.pm/items/4662062>），作者允許自由使用。
 
 - `fixture(patch)` 產生最小的有效文件：`Version: 1`、兩手 `L_Natural`/`R_Natural` 權重 1、22 根骨骼都是 `{x:0,y:0,z:0,w:1}`，再以 `patch` 覆寫。
 - 真實資料測試使用 `075_Suwari02.vroidpose` 的 `BoneDefinition` 與 12 個關節位置（下列數值照抄，取自使用者確認授權可用的姿勢集），寫入 fixture 的 `BoneDefinition` 與 `VRoidCustomData.Positions`，比較時以 `dist/ik.js` 的 `localRotation(angles, false)` 從 `hips` 逐層相乘：上臂鏈為 hips→spine→chest→upperChest→{side}Shoulder→{side}UpperArm（前臂再乘 {side}LowerArm），腿鏈為 hips→{side}UpperLeg（小腿再乘 {side}LowerLeg）。靜止方向為左臂 `[1,0,0]`、右臂 `[-1,0,0]`、腿 `[0,-1,0]`，來源方向為子關節減父關節後 X 取相反數。
@@ -201,9 +204,11 @@ cli
 
 規劃時以同樣的計算得到這份資料的最大誤差 0.38 度，門檻定為 2 度。
 
+這項保證只針對輸出的角度資料。模型缺少 `upperChest`、`shoulder` 或 `neck` 等選用骨骼時（不少 VRM 0.x 模型沒有 `upperChest`），`poseAvatar` 會略過該骨骼並記入 `report.json` 的 `missingBones`，下游的手臂與頭部方向就會偏離來源；內建人偶有這些骨骼。說明文件須提到這點，重新分配旋轉不在範圍內。
+
 ### D8：人工審查文件
 
-實作者建立 `openspec/changes/add-vroidpose-import/review.md`，列出下列三份本機姿勢的 `preview` 輸出路徑與檢查項目，由使用者填寫結論；這份文件不屬於自動測試，也不阻擋 `npm test`。
+實作者在取消設定 `ANIME_POSE_MODEL` 的環境下（使用內建人偶）建立 `openspec/changes/add-vroidpose-import/review.md`，列出下列三份本機姿勢的 `preview` 輸出路徑與檢查項目，由使用者填寫結論；這份文件不屬於自動測試，也不阻擋 `npm test`。
 
 - `075_Suwari02`（坐姿、雙手 `Natural` 權重 0.5）：雙腿交疊方向與坐姿高度是否合理，頭與胸是否朝前。
 - `070_Tachi20`（右手 `Good` 權重 0.87、左手 `Natural` 權重 0.42）：拇指是否伸直、其餘手指是否大致握起。
