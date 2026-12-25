@@ -18,7 +18,7 @@ import {
 import { sheet } from './sheet.js';
 import type { Pose } from './pose.js';
 import { diagnostics } from './ik.js';
-import { loadAvatar, poseAvatar } from './stage.js';
+import { loadAvatar, poseAvatar, selectLights } from './stage.js';
 
 window.renderPose = async ({
   pose,
@@ -91,6 +91,8 @@ window.renderPose = async ({
   };
   const r = new T.WebGLRenderer({ antialias: mode === 'preview', preserveDrawingBuffer: true });
   function setPass(pass: Pass) {
+    // Only the colour pass keeps the model's materials; the others use MeshStandardMaterial.
+    selectLights(avatar, pass === 'color' ? 'model' : 'replacement');
     for (const [mesh, original] of meshes) {
       const make = (m: T.Material) => material(m, pass, min, max, normalX, normalY);
       mesh.material = Array.isArray(original) ? original.map(make) : make(original);

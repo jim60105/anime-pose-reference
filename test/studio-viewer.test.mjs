@@ -20,6 +20,7 @@ import { connectBackend } from '../dist/backend.js';
 import { readSource, root } from '../dist/pose.js';
 import { newRun, recordRun } from '../dist/runs.js';
 import { startStudio } from '../dist/studio/server.js';
+import { writeMToon } from './mtoon-fixture.mjs';
 import { writeVrm0 } from './vrm0-fixture.mjs';
 
 const execute = promisify(execFile);
@@ -423,6 +424,31 @@ test('3D view matches headless renders and follows the studio state', async (t) 
     compare(await markers(), standing, 'after stale C');
     await page.unroute('**/runs/*/model*');
     await shotReady();
+  });
+
+  await t.test('an MToon model is lit without blowing out light colours', async () => {
+    const toon = join(modelDir, 'toon.vrm');
+    writeMToon(v1, toon);
+    const version = write('standing');
+    await record(live, toon);
+    await posed(version, (await state()).current.modelKey);
+    const style = await page.addStyleTag({ content: '.markers { display: none !important; }' });
+    try {
+      await frames();
+      const shot = PNG.sync.read(await page.getByTestId('viewport-canvas').screenshot());
+      // The fixture colour is warm (red well above blue); the background, grid and white are not.
+      let model = 0;
+      let white = 0;
+      for (let i = 0; i < shot.data.length; i += 4) {
+        const [r, g, b] = [shot.data[i], shot.data[i + 1], shot.data[i + 2]];
+        if (r - b > 15) model++;
+        if (r >= 254 && g >= 254 && b >= 254) white++;
+      }
+      assert.ok(model >= 0.01 * shot.width * shot.height, `model ${model}`);
+      assert.ok(white < 0.01 * model, `white ${white} of ${model}`);
+    } finally {
+      await style.evaluate((node) => node.remove());
+    }
   });
 
   await t.test('a removed model shows a message while pose details keep updating', async () => {

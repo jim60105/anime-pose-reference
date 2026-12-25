@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const JSON_CHUNK = 0x4e4f534a;
 const BIN_CHUNK = 0x004e4942;
 
-function readGlb(bytes) {
+export function readGlb(bytes) {
   if (bytes.readUInt32LE(0) !== 0x46546c67) throw Error('not a GLB file');
   let offset = 12;
   let json;
@@ -22,7 +22,7 @@ function readGlb(bytes) {
   return { json, bin };
 }
 
-function writeGlb(json, bin) {
+export function writeGlb(json, bin) {
   const pad = (buffer, fill) =>
     Buffer.concat([buffer, Buffer.alloc((4 - (buffer.length % 4)) % 4, fill)]);
   const text = pad(Buffer.from(JSON.stringify(json)), 0x20);
