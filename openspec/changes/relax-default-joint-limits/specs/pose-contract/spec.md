@@ -8,8 +8,8 @@
 - **THEN** `validate` 預設發出一筆 `bone` 為 `leftLowerLeg`、`axis` 為 `x`、`value` 為 160、`bounds` 為 `[0, 155]` 的警告並保留原值，加上 `--clamp` 時才截斷至 155 度
 
 #### Scenario: 小腿扭轉與側彎的預設限制
-- **WHEN** 未指定 `--limits`，姿勢的 `leftLowerLeg` 為 `[90, 30, 0]`、`rightLowerLeg` 為 `[90, -30, 0]`，再分別改為 `[90, 35, 0]` 與 `[90, 0, 15]`
-- **THEN** 第一組沒有小腿警告；`[90, 35, 0]` 產生 `axis` 為 `y`、`bounds` 為 `[-30, 30]` 的警告，加上 `--clamp` 時 Y 截斷為 30；`[90, 0, 15]` 產生 `axis` 為 `z`、`bounds` 為 `[-10, 10]` 的警告
+- **WHEN** 未指定 `--limits`，姿勢的 `leftLowerLeg` 為 `[90, 30, 0]`、`rightLowerLeg` 為 `[90, -30, 0]`，再以只含 `leftLowerLeg` 的姿勢依序檢查 `[90, 35, 0]` 與 `[90, 0, 15]`（各自單獨檢查）
+- **THEN** 第一組沒有小腿警告；`[90, 35, 0]` 產生 `bone` 為 `leftLowerLeg`、`axis` 為 `y`、`bounds` 為 `[-30, 30]` 的警告，加上 `--clamp` 時 Y 截斷為 30；`[90, 0, 15]` 產生 `bone` 為 `leftLowerLeg`、`axis` 為 `z`、`bounds` 為 `[-10, 10]` 的警告
 
 #### Scenario: 手肘彎曲的預設限制
 - **WHEN** 未指定 `--limits`，姿勢的 `leftLowerArm` 為 `[0, -165, 0]`、`rightLowerArm` 為 `[0, 165, 0]`，再將 `leftLowerArm` 改為 `[0, -170, 0]`
