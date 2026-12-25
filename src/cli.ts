@@ -18,31 +18,34 @@ import { newRun, recordRun } from './runs.js';
 import { run, serve } from './worker.js';
 import { checkHandDetails } from './backend.js';
 
-const cli = new Command().name('anime-pose').description('VRM 無頭姿勢參考工具 · A').version('0.1.0');
+const cli = new Command()
+  .name('anime-pose')
+  .description('在無頭環境調整 VRM 姿勢並輸出繪圖參考圖')
+  .version('0.1.0');
 const print = (v: unknown) => process.stdout.write(json(v));
 cli
   .command('list')
-  .description('列出姿勢庫')
+  .description('列出內建姿勢')
   .action(() => {
     print(list());
   });
 cli
   .command('doctor')
-  .description('檢查 WebGL2 與實際驅動')
+  .description('檢查 WebGL2 與實際使用的渲染器')
   .action(async () => {
     print((await run()).info);
   });
 cli
   .command('worker')
-  .description('啟動常駐瀏覽器')
-  .option('--idle <seconds>', '閒置回收秒數', '180')
+  .description('啟動常駐行程，重用同一個瀏覽器')
+  .option('--idle <seconds>', '閒置幾秒後自動結束', '180')
   .action(({ idle }) => {
     if (!Number.isInteger(+idle) || +idle < 1 || +idle > 86400) throw Error('--idle 必須為 1 到 86400');
     return serve(+idle);
   });
 cli
   .command('mirror <pose>')
-  .description('鏡像姿勢為獨立 JSON')
+  .description('交換姿勢的左右兩側，輸出獨立的 JSON')
   .option('-o, --out <file>')
   .action((file, { out }) => {
     const result = mirror(loadPose(file));
@@ -54,11 +57,11 @@ cli
 function input(cmd: string) {
   return cli
     .command(cmd + ' <pose>')
-    .option('--clamp', '截斷超限角度')
-    .option('--limits <file>', '自訂各關節範圍');
+    .option('--clamp', '將超出限制的角度截斷到範圍內')
+    .option('--limits <file>', '自訂角度限制的 JSON 檔');
 }
 input('validate')
-  .description('離線檢查與解析 JSON')
+  .description('檢查姿勢檔並輸出解析結果，不載入模型')
   .action((file, opt) => {
     print(check(loadPose(file), opt.clamp, opt.limits));
   });
@@ -68,12 +71,12 @@ for (const mode of ['preview', 'render'] as const) {
     command
       .option('--svg-reference', '輸出可編輯的骨架 SVG 與彩圖疊圖')
       .option('--hand-detail', '輸出放大四倍的左右手彩圖與骨架 SVG')
-      .option('--skeleton-occlusion', '在全圖或手部骨架標示骨段遮擋');
+      .option('--skeleton-occlusion', '在骨架參考圖標示被遮擋的連線');
   command
-    .description(mode === 'preview' ? '產生四視圖與報告' : '輸出六通道與關節座標')
+    .description(mode === 'preview' ? '產生四視圖與報告' : '輸出六種參考圖與關節座標')
     .option(
       '-m, --model <file>',
-      '本機 VRM',
+      '本機 VRM 模型檔',
       process.env.ANIME_POSE_MODEL ?? join(root, 'models/studio.vrm'),
     )
     .option('-o, --out <dir>', '輸出目錄', 'out/' + mode)

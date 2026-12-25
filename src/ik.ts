@@ -31,7 +31,7 @@ export function solveTwoBone(
   const upper = B.clone().sub(A);
   const a = upper.length(),
     b = C.distanceTo(B);
-  if (a <= eps || b <= eps) throw Error(`${key}：${chains[key][a <= eps ? 0 : 1]} 骨段過短`);
+  if (a <= eps || b <= eps) throw Error(`${key}：${chains[key][a <= eps ? 0 : 1]} 骨骼長度過短`);
   const u = target.clone().sub(A);
   const d = magnitude(u);
   if (!Number.isFinite(d)) throw Error(`${key}：目標距離超出數值範圍`);

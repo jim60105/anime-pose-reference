@@ -505,7 +505,7 @@ function renderEditor() {
     return item;
   });
   for (const key of shown ? releasedTargets(shown.pose.ikTargets, edits) : []) {
-    const item = dotted(key, `將解除 IK 目標：${targetNames[key] ?? key}（${key}）`);
+    const item = dotted(key, `儲存時將移除 IK 目標：${targetNames[key] ?? key}（${key}）`);
     item.dataset.target = key;
     items.push(item);
   }
