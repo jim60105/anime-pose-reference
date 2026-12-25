@@ -112,7 +112,13 @@ let pendingConflict: Current | null = null;
 let busy: 'save' | 'preview' | null = null; // request in flight; editing and settle() wait for it
 let prompt: { kind: 'conflict' | 'switch'; target: Current } | null = null;
 // The newest re-shoot of unsaved edits, with the snapshot and version it shows.
-let reshoot: { url: string; edits: Edits; version: string; path: string } | null = null;
+let reshoot: {
+  url: string;
+  edits: Edits;
+  version: string;
+  path: string;
+  modelKey: string | null;
+} | null = null;
 let keepJointFor: string | null = null; // path a save moved to; the joint stays selected there
 const requestTimeout = 180000; // ms; a save waits for its re-shoot, which may launch a browser
 
@@ -181,8 +187,11 @@ function render() {
 function renderShot() {
   if (!latest) return;
   const { runs, current } = latest;
-  const own = !selected && reshoot ? reshoot : null;
-  const outdated = !!own && (own.edits !== (liveEdits ?? steps.edits) || own.version !== shown?.version);
+  const edits = liveEdits ?? steps.edits;
+  // Without edits the newest sheet shows; redo brings the re-shoot back.
+  const own = !selected && reshoot && Object.keys(edits).length ? reshoot : null;
+  const outdated =
+    !!own && (own.edits !== edits || own.version !== shown?.version || own.modelKey !== shown?.modelKey);
   reshootTag.hidden = !own;
   reshootTag.dataset.state = own ? (outdated ? 'stale' : 'fresh') : '';
   reshootTag.textContent = outdated ? '你重拍，已過期' : '你重拍，尚未儲存';
@@ -300,6 +309,7 @@ function settle() {
     keepJointFor = null;
     shown = target;
     steps = emptyHistory;
+    dropReshoot();
     // Messages about edits that are gone now; a save result stays readable.
     if (!['saved', 'preview-error'].includes(notice.dataset.kind ?? '')) setNotice(null);
   } else if (kind === 'refresh') {
@@ -618,12 +628,21 @@ async function send(kind: 'save' | 'preview') {
           : type.startsWith('application/json')
             ? await response.json()
             : await response.text();
+      // Checked before the edits are dropped: an unexpected body counts as no reply.
+      const reply = body as Partial<SaveReply> | null;
+      if (
+        response.ok &&
+        kind === 'save' &&
+        (typeof reply?.path !== 'string' || typeof reply.state?.instance !== 'string')
+      )
+        throw Error('unexpected save reply');
     } catch {
       if (kind === 'save')
         setNotice(
           'save-error',
           '儲存結果不明：無法連到伺服器，或沒有收到回應，檔案可能已經寫入。調整仍保留在畫面上，' +
-            '恢復連線後可再按儲存；若檔案已寫入，網頁會改以衝突提示讓你選擇。',
+            '恢復連線後可再按儲存；若檔案已寫入，網頁會改以衝突提示讓你選擇。' +
+            '內建姿勢若已另存新檔，會改以切換提示列出新檔，這時再按儲存會再建立一份新檔。',
         );
       else setNotice('reshoot-error', '重拍失敗：無法連到伺服器，或沒有收到回應。調整仍保留。');
       return;
@@ -649,7 +668,8 @@ function saved(base: Current, reply: SaveReply) {
   const moved = reply.path !== base.path;
   setNotice(
     reply.previewError ? 'preview-error' : 'saved',
-    (reply.previewError ? `已儲存，重拍失敗：${reply.previewError}` : '已儲存，四視圖已重拍。') +
+    // The server names the failed step: 重拍失敗 or 執行紀錄寫入失敗.
+    (reply.previewError ? `已儲存，${reply.previewError}` : '已儲存，四視圖已重拍。') +
       (moved ? '\n內建姿勢不會被覆寫，調整已另存為新檔，之後的儲存都會寫入這份新檔：' : ''),
     moved ? reply.path : null,
   );
@@ -658,7 +678,13 @@ function saved(base: Current, reply: SaveReply) {
 
 function reshot(base: Current, edits: Edits, image: Blob) {
   dropReshoot();
-  reshoot = { url: URL.createObjectURL(image), edits, version: base.version, path: base.path };
+  reshoot = {
+    url: URL.createObjectURL(image),
+    edits,
+    version: base.version,
+    path: base.path,
+    modelKey: base.modelKey,
+  };
   selected = null; // the new sheet replaces a record picked from the history
   setNotice('reshot', '已依目前的調整重拍，右側的四視圖尚未寫入姿勢檔。');
   render();

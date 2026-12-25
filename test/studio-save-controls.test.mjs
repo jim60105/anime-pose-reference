@@ -436,6 +436,13 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     await page.getByTestId('redo').click();
     assert.equal(await reshootTag.getAttribute('data-state'), 'stale');
 
+    // Without edits the newest sheet shows again; redo brings the re-shoot back.
+    await page.getByTestId('discard').click();
+    assert.equal(await reshootTag.isHidden(), true);
+    assert.doesNotMatch((await page.locator('#shot-image').getAttribute('src')) ?? '', /^blob:/);
+    await editHead();
+    assert.equal(await reshootTag.getAttribute('data-state'), 'stale');
+
     await saveButton.click();
     await result(['saved']);
     assert.equal(await reshootTag.isHidden(), true);
@@ -471,6 +478,30 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     assert.equal(await selected(), 'head', 'the joint stays selected after the save');
     current = readSource(fileA).version;
     await posed(current);
+  });
+
+  await t.test('an AI rewrite during a re-shoot waits for the reply', async () => {
+    await editHead();
+    let open;
+    control.gate = new Promise((resolve) => (open = resolve));
+    await page.getByTestId('reshoot').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="reshoot"]').textContent === '重拍中…',
+    );
+    const old = current;
+    current = write(fileA, { ...base, bones: { ...base.bones, spine: [3, 0, 0] } });
+    await page.waitForFunction((id) => document.title.startsWith(id), 'save-pose');
+    await sleep(1200);
+    assert.equal(await conflict.isHidden(), true, 'no prompt while the request runs');
+    assert.equal(await version(), old);
+    open();
+    control.gate = null;
+    await result(['reshot']);
+    await conflict.waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await version(), old);
+    await page.getByTestId('conflict-load').click();
+    await posed(current);
+    assert.deepEqual(await edits(), []);
   });
 
   await t.test('a failed re-shoot is reported apart from a failed save', async () => {
@@ -636,6 +667,9 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     await rotate('blue', 2, 90);
     const free = await editValue('rightUpperArm');
     assert.ok(Math.abs(free[2]) > 30, `${free}`);
+    // A second step, so the arm also sits in an earlier snapshot of the history.
+    await clickJoint('head');
+    await rotate('red', 0, 10);
     await record(fileA, { clamp: true, limitsFile });
     await conflict.waitFor({ state: 'visible', timeout: 5000 });
     assert.match(await conflict.textContent(), /不同的模型、角度限制或截斷設定/);
@@ -646,8 +680,17 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     const clamped = await editValue('rightUpperArm');
     assert.deepEqual(clamped, [free[0], free[1], Math.sign(free[2]) * 30]);
     // The joint shows the clamped value with a warning judged on the kept one.
+    await page.getByTestId('joint-select').selectOption('rightUpperArm');
     assert.deepEqual(await angles(), clamped);
     assert.match(await page.getByTestId('warnings').textContent(), /已截斷/);
+    // Undo reaches the earlier step, which was checked against the new limits as well.
+    await page.getByTestId('undo').click();
+    assert.deepEqual(await edits(), ['rightUpperArm']);
+    assert.deepEqual(await editValue('rightUpperArm'), clamped);
+    assert.deepEqual(await angles(), clamped);
+    assert.match(await page.getByTestId('warnings').textContent(), /已截斷/);
+    await page.getByTestId('redo').click();
+    assert.deepEqual(await edits(), ['head', 'rightUpperArm']);
     await saveButton.click();
     await result(['saved']);
     assert.deepEqual(fileBones(fileA).rightUpperArm, clamped);
@@ -716,6 +759,30 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     assert.ok(readFileSync(fileB).equals(bBytes), 'B is untouched');
     await posed(readSource(fileA).version);
     assert.equal(await switching.isHidden(), true);
+  });
+
+  await t.test('a newer version of the file replaces the one a 409 reported', async () => {
+    current = readSource(fileA).version;
+    await record(fileA);
+    await posed(current);
+    const head = await editHead();
+    write(fileA, { ...base, bones: { ...base.bones, spine: [11, 0, 0] } });
+    await record(fileB);
+    await switching.waitFor({ state: 'visible', timeout: 5000 });
+    await saveButton.click();
+    await conflict.waitFor({ state: 'visible', timeout: 5000 });
+    // The AI writes A once more and previews it; the prompt now offers that version.
+    current = write(fileA, { ...base, bones: { ...base.bones, spine: [12, 0, 0] } });
+    const run = await record(fileA);
+    await page.locator(`[data-testid="run"][data-run="${run.id}"]`).waitFor({ timeout: 5000 });
+    assert.equal(await conflict.isVisible(), true);
+    await page.getByTestId('conflict-keep').click();
+    await posed(current);
+    assert.equal(await conflict.isHidden(), true, 'no second prompt for the older version');
+    assert.equal(await switching.isHidden(), true);
+    await saveButton.click();
+    await result(['saved']);
+    assert.deepEqual(fileBones(fileA), { ...base.bones, head, spine: [12, 0, 0] });
   });
 
   /** Restarts the studio on the same port and authorizes it in a new tab of the same browser. */
