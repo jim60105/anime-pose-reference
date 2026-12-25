@@ -109,7 +109,7 @@ bones[name] = fitAngles(localAngles(q, false), limits[name]).map(round) as Vec;
 
 - 寫入的每個指骨向量（包含 `Good` 的三根拇指骨）都要經過 `round`，因為鏡射或縮放可能產生 `-0`（例如 `vroidGoodThumb` 的 `[0, 0, 0]` 鏡射成右手時），而 `node:assert/strict` 的 `deepEqual` 會區分 `-0` 與 `0`。
 - 手勢的指骨角度一律由 `expand({ handPreset: { [side]: preset }, bones: {} } as unknown as Pose)` 產生，不另寫一套角度表。`Good` 的 15 根角度是 `fist` 的結果，再以 `vroidGoodThumb` 的三根拇指（左手原值，右手 `[x, −y, −z]`）取代。
-- `vroidGoodThumb` 的來源：規劃 `fix-mannequin-thumb-and-hand-presets` 時，在符合規範的本機 VRM 上以 `fist` 加上不同拇指角度渲染，和使用者在本機拍攝的 VRoid Thumbs Up 截圖目測比對，左手 Metacarpal 的 Y 為 −15 度時拇指伸直並略離四指，最接近截圖。舊設計借用 `open` 的拇指，但修正後的 `open` 拇指幾乎貼著手掌，不再適用。
+- `vroidGoodThumb` 的來源：規劃 `fix-mannequin-thumb-and-hand-presets` 時，在符合規範的本機 VRM 上以 `fist` 加上不同拇指角度渲染，和使用者在本機拍攝的 VRoid Thumbs Up 截圖目測比對，左手 Metacarpal 的 Y 為 −15 度時拇指伸直並略離四指，最接近截圖。舊設計借用 `open` 的拇指，但修正後的 `open` 拇指收得較近，與 VRoid 比讚的伸直拇指不符。
 - 指骨依 `expand` 的回傳順序寫在身體骨骼之後，先左手再右手。`handPreset` 只在至少一側有值時寫入，且只含有值的那側。
 - 理由：`bones` 的指骨角度本來就優先於 `handPreset`，不必改 Schema。VRoid 在權重低於 1 時從哪個手形混合並無文件；本設計假設從 T 姿勢的平直手指（全部為 0）線性縮放，列為使用者可推翻的決定。
 - 副作用：權重低於 1 或 `Good` 的那側寫的是明確指骨，子姿勢只改 `handPreset` 時該側的手指不會改變（`Good` 只有拇指維持原值）。說明文件與 `SKILL.md` 須提醒改用指骨角度覆寫。
