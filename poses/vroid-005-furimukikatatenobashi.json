@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-005-furimukikatatenobashi",
+  "description": "VRoid 姿勢集 005_FurimukiKatateNobashi：上身轉向左側並回頭看右前方，雙臂往兩側張開，以右腳站立，左小腿向後抬起。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "relaxed",
+    "right": "open"
+  },
+  "bones": {
+    "hips": [30.867, 4.168, -15.195],
+    "spine": [-14.215, 21.23, 2.163],
+    "chest": [-32.418, 19.615, 8.562],
+    "upperChest": [-28.622, 6.976, 5.607],
+    "neck": [13.766, -53.008, 18.06],
+    "head": [3.258, -38.355, -14.699],
+    "leftShoulder": [20.007, -14.132, -3.018],
+    "leftUpperArm": [-6.119, -15.979, -55.993],
+    "leftLowerArm": [-8.22, 0, -0.001],
+    "leftHand": [2.044, -9.403, 24.469],
+    "rightShoulder": [20.007, -14.132, 13.179],
+    "rightUpperArm": [54.482, -42.457, 64.264],
+    "rightLowerArm": [-20.261, 0, 0.001],
+    "rightHand": [-55.037, -4.863, -44.69],
+    "leftUpperLeg": [-64.308, -11.341, 38.674],
+    "leftLowerLeg": [137.855, 3.141, 7.614],
+    "leftFoot": [20.84, -1.252, -8.453],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-40.889, 1.276, 13.341],
+    "rightLowerLeg": [0.34, 21.848, -0.126],
+    "rightFoot": [53.253, 6.739, 5.191],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}

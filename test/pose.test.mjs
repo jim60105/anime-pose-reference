@@ -48,8 +48,27 @@ test('IK targets replace as a group and reflect in body space', () => {
     assert.throws(() => child({ leftWrist: { ...t, ...patch } }), /ikTargets/);
 });
 test('library, generated schema and versions', () => {
-  assert.equal(list().length, 5);
-  for (const { id } of list()) assert.deepEqual(check(loadPose(id)).warnings, []);
+  const poses = list();
+  assert.deepEqual(
+    poses
+      .map(({ id }) => id)
+      .filter((id) => !id.startsWith('vroid-'))
+      .sort(),
+    ['hands-on-hips', 'look-back', 'seated', 'standing-neutral', 'wave-casual'],
+  );
+  for (const { id } of poses) {
+    const pose = loadPose(id);
+    if (!id.startsWith('vroid-')) assert.deepEqual(check(pose).warnings, [], id);
+    else {
+      const raw = readSource(locatePose(id)).raw;
+      assert.equal(raw.extends, undefined, id);
+      assert.deepEqual(
+        Object.keys(raw.camera).sort(),
+        ['focalLengthMm', 'position', 'resolution', 'rollDeg', 'target'],
+        id,
+      );
+    }
+  }
   assert.deepEqual(JSON.parse(readFileSync('schemas/pose.v1.schema.json')), schema());
   assert.match(schema().$schema, /2020-12/);
 });

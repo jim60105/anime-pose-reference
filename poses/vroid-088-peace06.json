@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-088-peace06",
+  "description": "VRoid 姿勢集 088_Peace06：左手在左眼旁比 YA，右前臂往右前方伸出，左腿往左側伸直。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "peace",
+    "right": "relaxed"
+  },
+  "bones": {
+    "hips": [16.432, 3.4, -28.34],
+    "spine": [-6.712, -4.684, 12.466],
+    "chest": [-23.596, -8.128, 10.568],
+    "upperChest": [-19.254, -8.215, 13.396],
+    "neck": [21.539, 0.835, 6.834],
+    "head": [15.146, -1.565, -0.07],
+    "leftShoulder": [17.925, -6.853, 18.261],
+    "leftUpperArm": [-21.407, -4.343, -35.887],
+    "leftLowerArm": [-25.234, -124.357, -0.001],
+    "leftHand": [-1.466, -11.556, -14.434],
+    "rightShoulder": [19.377, 0.225, 8.02],
+    "rightUpperArm": [-0.597, -17.888, 73.243],
+    "rightLowerArm": [41.86, 63.811, -76.412],
+    "rightHand": [101.848, -3.309, -12.256],
+    "leftUpperLeg": [-24.349, 5.034, 42.639],
+    "leftLowerLeg": [0.369, -1.027, 0.008],
+    "leftFoot": [15.608, -2.24, -7.965],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-17.439, 2.753, 29.917],
+    "rightLowerLeg": [0.382, -15.07, 0.098],
+    "rightFoot": [4.663, 0.677, -5.313],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}

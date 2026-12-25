@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-007-galpeace01",
+  "description": "VRoid 姿勢集 007_GalPeace01：雙臂向前平伸，雙手比 YA，指尖朝下。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "peace",
+    "right": "peace"
+  },
+  "bones": {
+    "hips": [7.127, -2.254, 3.265],
+    "spine": [1.865, -6.877, -2.034],
+    "chest": [-15.345, -5.972, -3.974],
+    "upperChest": [-12.201, -2.021, -2.595],
+    "neck": [18.018, 10.736, 17.012],
+    "head": [14.137, 4.127, 0.169],
+    "leftShoulder": [19.156, -9.901, 9.094],
+    "leftUpperArm": [-20.09, -44.246, -15.255],
+    "leftLowerArm": [28.915, -3.494, 2.214],
+    "leftHand": [158.302, -37.634, 74.364],
+    "rightShoulder": [19.887, 13.11, 0.122],
+    "rightUpperArm": [-67.07, 62.724, 64.862],
+    "rightLowerArm": [-36.453, 4.087, 2.53],
+    "rightHand": [-112.063, 14.394, -91.343],
+    "leftUpperLeg": [-25.46, -1.531, -5.104],
+    "leftLowerLeg": [42.254, -12.359, 6.458],
+    "leftFoot": [-7.985, -0.921, 1.743],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-20.848, 1.688, 0.374],
+    "rightLowerLeg": [35.719, 17.356, -8.614],
+    "rightFoot": [-12.479, 1.556, -0.586],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}

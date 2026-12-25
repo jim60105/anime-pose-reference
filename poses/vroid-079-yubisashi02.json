@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-079-yubisashi02",
+  "description": "VRoid 姿勢集 079_Yubisashi02：右臂往前伸直，食指指向前上方，左手叉腰，右腳往前抬起。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "relaxed",
+    "right": "point"
+  },
+  "bones": {
+    "hips": [13.806, -3.74, -17.053],
+    "spine": [-10.493, 19.124, 5.561],
+    "chest": [-28.303, 16.626, 11.069],
+    "upperChest": [-21.32, 7.515, 10.311],
+    "neck": [10.184, -19.354, -25.244],
+    "head": [11.959, -11.651, -0.631],
+    "leftShoulder": [20.007, -14.132, -3.018],
+    "leftUpperArm": [36.711, -41.431, -30.682],
+    "leftLowerArm": [37.52, -90.922, -0.027],
+    "leftHand": [23.17, 62.488, -37.347],
+    "rightShoulder": [18.021, 7.048, -17.653],
+    "rightUpperArm": [-14.618, 37.703, 10.073],
+    "rightLowerArm": [-15.063, 0, 0.001],
+    "rightHand": [-48.414, 5.02, -10.351],
+    "leftUpperLeg": [-19.367, -2.587, 10.816],
+    "leftLowerLeg": [35.48, -37.641, 20.837],
+    "leftFoot": [8.414, -1.219, -8.183],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-45.227, -1.132, 19.645],
+    "rightLowerLeg": [44.189, 8.256, -2.969],
+    "rightFoot": [8.231, 1.193, 8.187],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}

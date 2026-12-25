@@ -1,0 +1,44 @@
+{
+  "$schema": "../schemas/pose.v1.schema.json",
+  "schemaVersion": "1.0",
+  "id": "vroid-084-boxercise",
+  "description": "VRoid 姿勢集 084_Boxercise：右手往前出拳，左手握拳舉到左肩前方，左腳往前跨步。",
+  "eulerOrder": "XYZ",
+  "grounding": "auto",
+  "hipsOffset": [0, 0, 0],
+  "handPreset": {
+    "left": "fist",
+    "right": "fist"
+  },
+  "bones": {
+    "hips": [9.84, -14.773, 18.035],
+    "spine": [2.361, 24.275, -11.294],
+    "chest": [-16.454, 26.452, -3.173],
+    "upperChest": [-12.907, 19.692, -6.185],
+    "neck": [23.929, -32.721, 19.753],
+    "head": [11.891, -29.374, -5.624],
+    "leftShoulder": [20.007, -14.132, -3.018],
+    "leftUpperArm": [-15.226, -34.115, -47.739],
+    "leftLowerArm": [25.817, -135.563, 19.949],
+    "leftHand": [-77.277, 4.469, 13.637],
+    "rightShoulder": [20.007, 14.132, 3.018],
+    "rightUpperArm": [1.268, 1.047, 12.343],
+    "rightLowerArm": [-6.669, 0, 0.001],
+    "rightHand": [-12.276, 0.055, -10.566],
+    "leftUpperLeg": [-31.029, -0.335, -20.427],
+    "leftLowerLeg": [0.369, -0.157, 0.002],
+    "leftFoot": [17.636, -6.736, 7.688],
+    "leftToes": [0.249, 0, 0],
+    "rightUpperLeg": [-9.772, -3.524, -11.143],
+    "rightLowerLeg": [26.538, -2.17, 3.671],
+    "rightFoot": [-31.114, -3.218, -6.315],
+    "rightToes": [0.249, 0, 0]
+  },
+  "camera": {
+    "position": [0, 1.04, 4.3],
+    "target": [0, 0.87, 0],
+    "focalLengthMm": 72,
+    "rollDeg": 0,
+    "resolution": [768, 1024]
+  }
+}
