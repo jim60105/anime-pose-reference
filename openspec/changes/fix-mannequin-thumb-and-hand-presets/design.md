@@ -39,9 +39,12 @@ function oval(id: number, offset: Vec, radii: Vec, c = 0, yaw = 0) {
 }
 ```
 
-手指迴圈改為：
+手指迴圈與其前方改為：
 
 ```ts
+const THUMB_DROP = -0.016; // thumb chain sits on the palm side, below the finger roots
+// Thenar pad: bridges the palm and the lowered thumb root.
+oval(wrist, [s * 0.026, THUMB_DROP * 0.6, 0.02], [0.024, 0.011, 0.014]);
 for (const [i, name] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()) {
   // VRM 1.0 T-pose: the thumb points halfway between the outward X axis and +Z.
   const [dx, dz] = i === 0 ? [Math.SQRT1_2, Math.SQRT1_2] : [1, 0];
@@ -53,7 +56,7 @@ for (const [i, name] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()
     : ['Proximal', 'Intermediate', 'Distal']
   ).entries()) {
     const len = [0.027, 0.02, 0.016][j] * [0.88, 1, 1.09, 1, 0.83][i];
-    parent = bone(side + name + seg, parent, s * (0.57 + x), 1.25, z);
+    parent = bone(side + name + seg, parent, s * (0.57 + x), i === 0 ? 1.25 + THUMB_DROP : 1.25, z);
     oval(parent, [s * len * 0.5 * dx, 0, len * 0.5 * dz], [len * 0.64, 0.007, 0.007], 0, i === 0 ? (-s * Math.PI) / 4 : 0);
     x += len * dx;
     z += len * dz;
@@ -61,8 +64,8 @@ for (const [i, name] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()
 }
 ```
 
-- 四指的 `dx = 1`、`dz = 0`，計算結果與舊程式相同，只有拇指改變。`rotateY(−s·π/4)` 把沿 X 的橢球轉到 `(s, 0, 1)` 方向（左手 `s = 1`、右手 `s = −1`）。
-- 拇指根部位置不變，只改延伸方向；拇指尖端約在前臂軸線前方 7 公分。外形是否自然列入 D6 的人工審查。
+- 四指的 `dx = 1`、`dz = 0`，計算結果與舊程式相同；只有拇指與新增的大魚際外形改變。`rotateY(−s·π/4)` 把沿 X 的橢球轉到 `(s, 0, 1)` 方向（左手 `s = 1`、右手 `s = −1`）。
+- 拇指三節的 Y 座標從 `1.25` 改為 `1.25 + THUMB_DROP`，並新增大魚際（拇指根部）外形。理由：手掌外形 `oval(wrist, [s * 0.034, 0, 0], [0.042, 0.015, 0.032])` 比拇指（半徑 0.007）厚很多；若拇指與指根同高，`fist`、`peace`、`point` 只繞 Y 收拇指時會陷進手掌。規劃時在暫存目錄建置修改後的人偶並渲染，拇指往掌心側（−Y）移 0.016 公尺並加上大魚際後，三種手勢的拇指都橫跨在彎起的手指上，`relaxed` 與 `open` 的拇指也不再與手掌分離。拇指尖端約在前臂軸線前方 7 公分。外形是否自然列入 D6 的人工審查。
 - 替代方案：保留平行拇指並把差異寫進手勢角度。不採用，因為角度只會在人偶上看起來正確，在符合規範的模型上仍然錯誤。
 
 ### D2：手勢改用左手角度表
@@ -82,41 +85,114 @@ export function expand(p: Pose) {
 }
 ```
 
-起始值（左手；Y 為張開，四指 Z 為負表示彎曲，拇指 Y 為正表示往掌心與四指方向收）：
+起始值如下（左手；Y 為張開，四指 Z 為負表示彎曲，拇指 Y 為正表示往掌心與四指方向收）。實作時照抄這段程式碼，不要從其他格式轉寫：
 
-| 關節 | `relaxed` | `open` | `fist` | `peace` | `point` |
-| --- | --- | --- | --- | --- | --- |
-| ThumbMetacarpal | [0, 10, 0] | [0, 8, 0] | [0, 35, 0] | [0, 45, 0] | [0, 40, 0] |
-| ThumbProximal | [0, 15, 0] | [0, 0, 0] | [0, 40, 0] | [0, 45, 0] | [0, 45, 0] |
-| ThumbDistal | [0, 10, 0] | [0, 0, 0] | [0, 30, 0] | [0, 35, 0] | [0, 35, 0] |
-| IndexProximal | [0, -3, -8] | [0, -7, -3] | [0, 0, -78] | [0, -13, 0] | [0, -2, 0] |
-| IndexIntermediate | [0, 0, -10] | [0, 0, -2] | [0, 0, -92] | [0, 0, 0] | [0, 0, 0] |
-| IndexDistal | [0, 0, -6] | [0, 0, -1] | [0, 0, -62] | [0, 0, 0] | [0, 0, 0] |
-| MiddleProximal | [0, 0, -14] | [0, -2, -3] | [0, 0, -78] | [0, 11, 0] | [0, 0, -78] |
-| MiddleIntermediate | [0, 0, -20] | [0, 0, -2] | [0, 0, -92] | [0, 0, 0] | [0, 0, -92] |
-| MiddleDistal | [0, 0, -10] | [0, 0, -1] | [0, 0, -62] | [0, 0, 0] | [0, 0, -62] |
-| RingProximal | [0, 4, -30] | [0, 4, -3] | [0, 0, -78] | [0, 0, -78] | [0, 0, -78] |
-| RingIntermediate | [0, 0, -40] | [0, 0, -2] | [0, 0, -92] | [0, 0, -92] | [0, 0, -92] |
-| RingDistal | [0, 0, -22] | [0, 0, -1] | [0, 0, -62] | [0, 0, -62] | [0, 0, -62] |
-| LittleProximal | [0, 8, -42] | [0, 10, -3] | [0, 0, -78] | [0, 0, -78] | [0, 0, -78] |
-| LittleIntermediate | [0, 0, -50] | [0, 0, -2] | [0, 0, -92] | [0, 0, -92] | [0, 0, -92] |
-| LittleDistal | [0, 0, -28] | [0, 0, -1] | [0, 0, -62] | [0, 0, -62] | [0, 0, -62] |
+```ts
+const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
+  relaxed: {
+    ThumbMetacarpal: [0, 10, 0],
+    ThumbProximal: [0, 15, 0],
+    ThumbDistal: [0, 10, 0],
+    IndexProximal: [0, -3, -8],
+    IndexIntermediate: [0, 0, -10],
+    IndexDistal: [0, 0, -6],
+    MiddleProximal: [0, 0, -14],
+    MiddleIntermediate: [0, 0, -20],
+    MiddleDistal: [0, 0, -10],
+    RingProximal: [0, 4, -30],
+    RingIntermediate: [0, 0, -40],
+    RingDistal: [0, 0, -22],
+    LittleProximal: [0, 8, -42],
+    LittleIntermediate: [0, 0, -50],
+    LittleDistal: [0, 0, -28],
+  },
+  open: {
+    ThumbMetacarpal: [0, 8, 0],
+    ThumbProximal: [0, 0, 0],
+    ThumbDistal: [0, 0, 0],
+    IndexProximal: [0, -7, -3],
+    IndexIntermediate: [0, 0, -2],
+    IndexDistal: [0, 0, -1],
+    MiddleProximal: [0, -2, -3],
+    MiddleIntermediate: [0, 0, -2],
+    MiddleDistal: [0, 0, -1],
+    RingProximal: [0, 4, -3],
+    RingIntermediate: [0, 0, -2],
+    RingDistal: [0, 0, -1],
+    LittleProximal: [0, 10, -3],
+    LittleIntermediate: [0, 0, -2],
+    LittleDistal: [0, 0, -1],
+  },
+  fist: {
+    ThumbMetacarpal: [0, 35, 0],
+    ThumbProximal: [0, 40, 0],
+    ThumbDistal: [0, 30, 0],
+    IndexProximal: [0, 0, -78],
+    IndexIntermediate: [0, 0, -92],
+    IndexDistal: [0, 0, -62],
+    MiddleProximal: [0, 0, -78],
+    MiddleIntermediate: [0, 0, -92],
+    MiddleDistal: [0, 0, -62],
+    RingProximal: [0, 0, -78],
+    RingIntermediate: [0, 0, -92],
+    RingDistal: [0, 0, -62],
+    LittleProximal: [0, 0, -78],
+    LittleIntermediate: [0, 0, -92],
+    LittleDistal: [0, 0, -62],
+  },
+  peace: {
+    ThumbMetacarpal: [0, 45, 0],
+    ThumbProximal: [0, 45, 0],
+    ThumbDistal: [0, 35, 0],
+    IndexProximal: [0, -13, 0],
+    IndexIntermediate: [0, 0, 0],
+    IndexDistal: [0, 0, 0],
+    MiddleProximal: [0, 11, 0],
+    MiddleIntermediate: [0, 0, 0],
+    MiddleDistal: [0, 0, 0],
+    RingProximal: [0, 0, -78],
+    RingIntermediate: [0, 0, -92],
+    RingDistal: [0, 0, -62],
+    LittleProximal: [0, 0, -78],
+    LittleIntermediate: [0, 0, -92],
+    LittleDistal: [0, 0, -62],
+  },
+  point: {
+    ThumbMetacarpal: [0, 40, 0],
+    ThumbProximal: [0, 45, 0],
+    ThumbDistal: [0, 35, 0],
+    IndexProximal: [0, -2, 0],
+    IndexIntermediate: [0, 0, 0],
+    IndexDistal: [0, 0, 0],
+    MiddleProximal: [0, 0, -78],
+    MiddleIntermediate: [0, 0, -92],
+    MiddleDistal: [0, 0, -62],
+    RingProximal: [0, 0, -78],
+    RingIntermediate: [0, 0, -92],
+    RingDistal: [0, 0, -62],
+    LittleProximal: [0, 0, -78],
+    LittleIntermediate: [0, 0, -92],
+    LittleDistal: [0, 0, -62],
+  },
+};
+```
 
 - 擬合方式：規劃時以暫存腳本在符合規範的本機 VRM 上渲染右手（`rightHand: [-90, 0, 0]` 讓手掌朝向相機、相機在手前方 1 公尺、焦距 130 mm、`rollDeg: -40`、640 × 640），和同一模型的 VRoid 截圖逐一目測比對，調整兩輪。先確認軸向：右手拇指的 Proximal 與 Distal 以 −Y 旋轉會收到四指上方（左手為 +Y），Metacarpal 的 −Y 讓拇指往四指靠攏，+Z 則讓拇指離開四指；舊公式在彎曲時給右手拇指正的 Z，方向相反。
+- 規劃時也以修改後的人偶（含 D1 的拇指下移與大魚際）渲染這組角度，確認拇指不會陷進手掌。
 - 這些值是起始值。實作者完成 D1 後在人偶上重拍，使用者依 D6 審查時可要求調整；調整只改這張表，再重新產生 D4 的圖片。
 - 替代方案：保留公式、只調係數。不採用，因為 `relaxed` 需要四指各自不同的彎曲，拇指也需要獨立的軸向，公式已無法簡潔表達。
 
 ### D3：測試
 
-- `test/studio-model.test.mjs` 新增測試 `thumbs follow the VRM 1.0 T-pose`：以既有的 `gltfJson` 讀取 `models/studio.vrm`，對四個節點 `leftThumbProximal`、`leftThumbDistal`、`rightThumbProximal`、`rightThumbDistal` 取 `gltf.nodes[humanBones[name].node].translation`，與 `(s, 0, 1)` 的夾角都小於 1 度（左手 `s = 1`，右手 `s = −1`）。
+- `test/studio-model.test.mjs` 新增測試 `thumbs follow the VRM 1.0 T-pose`：以既有的 `gltfJson` 讀取 `models/studio.vrm`，對四個節點 `leftThumbProximal`、`leftThumbDistal`、`rightThumbProximal`、`rightThumbDistal` 取 `gltf.nodes[humanBones[name].node].translation`，與 `(s, 0, 1)` 的夾角都小於 1 度（左手 `s = 1`，右手 `s = −1`）。這只檢查骨骼節點；`Distal` 之後的外形方向由 D6 的人工審查確認。
 - `test/pose.test.mjs` 的 `relative inheritance, presets, override and limits` 測試：把 `assert.equal(expand(p).rightRingDistal[2], 60);` 改成 `assert.deepEqual(expand(p).rightRingDistal, expand({ handPreset: { right: 'fist' }, bones: {} }).rightRingDistal);`，不在測試中寫死手勢角度。
 - `test/pose.test.mjs` 新增測試 `hand presets are mirror images`：對五種手勢分別以 `expand({ handPreset: { left: s }, bones: {} })` 與 `{ right: s }` 展開，兩側各有 15 根指骨；每根右手指骨等於對應左手值的 `[x, −y || 0, −z || 0]`，且所有值都不是 `−0`（以 `Object.is(v, -0)` 檢查）。
 
 ### D4：重新產生的圖片與文件
 
 - `npm run build` 重建 `models/studio.vrm`。
-- 取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery`，提交五張 `previews/*.png`。
-- `examples/wave-casual/` 的檔案由 `render` 與 `preview` 產生：`node dist/cli.js render wave-casual --out examples/wave-casual`，再執行 `node dist/cli.js preview wave-casual --out out/wave-casual-preview` 並把 `out/wave-casual-preview/report.json` 複製到 `examples/wave-casual/report.json`。完成後 `git status --short examples/` 只能出現既有的八個檔案，不得多出新檔。
+- 以 `env -u ANIME_POSE_MODEL npm run gallery` 重繪，提交五張 `previews/*.png`。
+- `examples/wave-casual/` 的檔案由 `render` 與 `preview` 產生：`env -u ANIME_POSE_MODEL ANIME_POSE_STUDIO_DIR=out/examples-studio node dist/cli.js render wave-casual --out examples/wave-casual`，再執行 `env -u ANIME_POSE_MODEL ANIME_POSE_STUDIO_DIR=out/examples-studio node dist/cli.js preview wave-casual --out out/wave-casual-preview` 並把 `out/wave-casual-preview/report.json` 複製到 `examples/wave-casual/report.json`。完成後 `git status --short examples/` 只能出現既有的八個檔案，不得多出新檔。
 - `models/README.md` 的「比例」一節加一句：拇指依 VRM 1.0 T 姿勢規範，從手掌側緣朝 +X（右手為 −X）與 +Z 之間 45 度伸出，內建手勢的角度以此為準。
 
 ### D5：其他測試失敗時的處理
@@ -125,6 +201,7 @@ export function expand(p: Pose) {
 
 - 斷言比較的是由舊拇指幾何或舊手勢角度算出的常數（例如手部像素座標、關節位置），以新輸出重新計算該常數，並在 `review.md` 列出檔案、行號與新舊值。
 - 不放寬容差、不刪除斷言、不跳過測試。
+- 斷言依賴手部幾何但沒有可重新計算的常數（例如 `test/render.test.mjs` 要求食指根部連線同時出現 `occluded` 與 `unknown` 線段，或依賴手部裁切範圍與截圖的 Pose Studio 測試）時，停止並回報給使用者，不改相機、姿勢或斷言。
 - 失敗原因不是手部幾何（例如崩潰或缺檔）時停止，回報給使用者。
 
 規劃時未逐一執行，可能受影響的檔案有 `test/render.test.mjs`、`test/hand-detail-reference.test.mjs`、`test/skeleton-occlusion.test.mjs`、`test/studio-*.test.mjs` 與 `test/vrm0-fixture.mjs`（只改名拇指骨骼，不受方向影響）。
@@ -147,7 +224,7 @@ export function expand(p: Pose) {
 ```
 
 - 列出五張 `color.png` 與五張新預覽圖的路徑，以及檢查項目：握拳、比 YA、指向時拇指是否橫跨彎起的手指；`relaxed` 的拇指是否靠近食指、四指彎曲是否由食指往小指遞增；`open` 的拇指與手指張開程度是否接近 VRoid；拇指外形是否穿進手掌；五張預覽圖的手是否仍然合理。
-- 使用者可另以本機符合規範的模型（`--model`）重拍同樣的姿勢檔比對 VRoid 截圖。這些圖、截圖與模型都不寫入 `review.md` 以外的地方，也不提交。
+- 使用者可另以本機符合規範的模型（`--model`）重拍同樣的姿勢檔比對 VRoid 截圖。私人模型的檔名、路徑、尺寸、渲染圖與截圖都不得寫入 `review.md` 或任何追蹤檔案；比對輸出只放在 Git 忽略的 `out/`。`review.md` 提到該模型時只寫「符合規範的本機模型」。
 - 結論欄留給使用者；使用者要求的角度調整依 D2 回到角度表修改。
 
 ## Risks / Trade-offs
