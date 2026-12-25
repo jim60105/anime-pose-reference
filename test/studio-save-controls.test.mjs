@@ -544,6 +544,7 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     current = readSource(fileA).version;
     await posed(current);
     await editHead();
+    assert.equal(await notice.isHidden(), true, 'a new edit drops the old save message');
     await page.getByTestId('reshoot').click();
     await result(['reshot']);
     current = write(fileA, { ...base, bones: { ...base.bones, spine: [6, 0, 0] } });

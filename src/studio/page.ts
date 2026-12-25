@@ -509,6 +509,8 @@ const viewport = createViewport($<HTMLDivElement>('#stage'), {
     if (edits) {
       note(edits, steps.edits, warnings);
       steps = commit(steps, edits);
+      // A success message describes edits that are gone now; failures and the kept list still apply.
+      if (['saved', 'preview-error', 'reshot'].includes(notice.dataset.kind ?? '')) setNotice(null);
     }
     render();
     settle();
