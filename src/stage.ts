@@ -14,6 +14,8 @@ export type Avatar = {
   legacy: boolean;
   origin: T.Vector3; // vrm.scene.position right after loading
   meshes: T.Mesh[];
+  standardLights: T.Light[]; // tuned for MeshStandardMaterial: the dummy and replacement passes
+  toonLights: T.Light[] | null; // MToon's reference light, only for models with MToon materials
 };
 export type Posed = {
   joints: Joints; // raw bones, world space, after grounding
@@ -32,7 +34,9 @@ export async function loadAvatar(url: string): Promise<Avatar> {
   if (!vrm?.humanoid) throw Error('需要 VRM 1.0 或 0.x 人形模型');
   VRMUtils.rotateVRM0(vrm);
   const scene = new T.Scene();
-  scene.add(vrm.scene, new T.HemisphereLight(0xfffaff, 0xd5dbe2, 1.25));
+  const hemisphere = new T.HemisphereLight(0xfffaff, 0xd5dbe2, 1.25);
+  scene.add(vrm.scene, hemisphere);
+  const standardLights: T.Light[] = [hemisphere];
   for (const [x, y, z, power] of [
     [3, 5, 4, 2.1],
     [-4, 2, 2, 0.9],
@@ -41,6 +45,7 @@ export async function loadAvatar(url: string): Promise<Avatar> {
     const light = new T.DirectionalLight(0xffffff, power);
     light.position.set(x, y, z);
     scene.add(light);
+    standardLights.push(light);
   }
   const meshes: T.Mesh[] = [];
   vrm.scene.traverseVisible((node) => {
@@ -49,13 +54,47 @@ export async function loadAvatar(url: string): Promise<Avatar> {
       meshes.push(node);
     }
   });
-  return {
+  let toonLights: T.Light[] | null = null;
+  if (usesMToon(meshes)) {
+    // MToon adds every directional light in full whatever the facing, so it expects one light at PI.
+    const light = new T.DirectionalLight(0xffffff, Math.PI);
+    light.position.set(1, 1.5, 2);
+    scene.add(light);
+    toonLights = [light];
+  }
+  const avatar: Avatar = {
     vrm,
     scene,
     legacy: vrm.meta.metaVersion === '0',
     origin: vrm.scene.position.clone(),
     meshes,
+    standardLights,
+    toonLights,
   };
+  selectLights(avatar, 'model');
+  return avatar;
+}
+
+/** True when any material of `meshes` is MToon, including VRM 0.x materials converted on load. */
+export function usesMToon(meshes: readonly T.Mesh[]): boolean {
+  return meshes.some((mesh) =>
+    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some(
+      (material) => 'isMToonMaterial' in material && material.isMToonMaterial === true,
+    ),
+  );
+}
+
+/**
+ * Shows the lights for the model's own materials ('model') or for the replacement
+ * MeshStandardMaterial passes ('replacement'). The renderer skips hidden lights.
+ */
+export function selectLights(
+  avatar: Pick<Avatar, 'standardLights' | 'toonLights'>,
+  materials: 'model' | 'replacement',
+): void {
+  const toon = materials === 'model' && avatar.toonLights !== null;
+  for (const light of avatar.standardLights) light.visible = !toon;
+  for (const light of avatar.toonLights ?? []) light.visible = toon;
 }
 
 /**
