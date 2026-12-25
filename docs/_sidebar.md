@@ -9,6 +9,7 @@
 
   - [自訂姿勢](/pose/format.md)
   - [指定手腕或腳踝的位置](/pose/ik.md)
+  - [匯入 VRoid Studio 姿勢](/pose/import.md)
   - [姿勢庫](/pose/library.md)
 
 - 參考圖

@@ -15,6 +15,7 @@
 ## 程式架構與座標
 
 - `src/pose.ts` 以 Zod 4 定義姿勢格式。修改格式時從這裡產生型別與 JSON Schema。繼承姿勢時，新的旋轉向量會取代全部三軸，明確指定的指骨角度優先於內建手勢（`handPreset`）。
+- `src/vroid.ts` 將 VRoid Studio 的 `.vroidpose` 轉成姿勢檔，以 `(x, -y, -z, w)` 鏡射 Unity 四元數，不另加修正角度。這支模組只在 Node.js 執行，且只有 `import` 指令使用，下游的 `validate`、`preview`、`render` 與 Pose Studio 都只讀取姿勢 JSON。
 - `src/cli.ts` 透過 `src/worker.ts` 呼叫 `src/backend.ts`。Playwright 可重用 Chromium，但每次渲染都要在獨立頁面載入模型。
 - `src/browser.ts` 以 Three.js 與 `@pixiv/three-vrm` 操作正規化骨骼。角色面向 +Z，+Y 向上，左右以角色為準。
 - `src/stage.ts` 的 `loadAvatar` 與 `poseAvatar` 負責載入模型與擺姿。無頭渲染（`src/browser.ts`）與網頁的 3D 畫面（`src/studio/viewport.ts`）都必須呼叫這兩個函式擺姿，勿在其他地方另寫一套流程。由於這支模組會打包進瀏覽器，從 `src/pose.ts` 只能匯入型別。
