@@ -4,8 +4,8 @@
 
 ## 1. 轉換模組
 
-- [ ] 1.1 新增 `src/vroid.ts`，依 design.md D1 至 D5 實作 `vroidBones`、`vroidHands`、`VroidOptions`、`convertVroid`、`defaultId`：以 D2 的 Zod 結構驗證輸入，以 `localAngles(q, false)`、`fitAngles(..., loadLimits()[name])` 與三位小數的 `round` 換算骨骼，以 `expand` 產生手勢角度。檔頭以英文註解說明座標鏡射 `(x, -y, -z, w)` 的理由。驗證：`npm run build` 成功，`node -e "import('./dist/vroid.js').then(m => console.log(m.defaultId('/a/003-2_Tachi11.vroidpose')))"` 印出 `003-2-tachi11`。
-- [ ] 1.2 新增 `test/vroid-import.test.mjs` 的函式層級測試，直接呼叫 `dist/vroid.js`：（a）spec「已知角度」的三根骨骼；（b）D7 的 `075_Suwari02` 資料，八段四肢方向誤差都小於 2 度；（c）spec「手勢與權重的對應」的三個情境，以及權重 0 時該側既無 `handPreset` 也無指骨；（c 補充）寫入的指骨向量不含 `-0`，例如 `Good` 的 `rightThumbProximal` 以 `deepEqual` 比對 `[0, 0, 0]` 通過；（d）`fixture()` 缺少 `LeftLowerLeg`、`Version: 2`、`RightHandAnimationName` 為 `R_Wave` 或 `L_Open`、權重 1.5、四元數全為 0 時都丟出錯誤，且訊息含對應欄位名稱（四元數全為 0 時含骨骼名稱）；（e）輸出不含 `extends`，鍵的順序符合 D5。驗證：`npm run build && node --test test/vroid-import.test.mjs` 通過。
+- [ ] 1.1 新增 `src/vroid.ts`，確認 `fix-mannequin-thumb-and-hand-presets` 已歸檔（`openspec/changes/fix-mannequin-thumb-and-hand-presets` 不存在、`src/pose.ts` 含 `presetAngles`）後，依 design.md D1 至 D5 實作 `vroidBones`、`vroidHands`、`vroidGoodThumb`、`VroidOptions`、`convertVroid`、`defaultId`：以 D2 的 Zod 結構驗證輸入，以 `localAngles(q, false)`、`fitAngles(..., loadLimits()[name])` 與三位小數的 `round` 換算骨骼，以 `expand` 產生手勢角度。檔頭以英文註解說明座標鏡射 `(x, -y, -z, w)` 的理由。驗證：`npm run build` 成功，`node -e "import('./dist/vroid.js').then(m => console.log(m.defaultId('/a/003-2_Tachi11.vroidpose')))"` 印出 `003-2-tachi11`。
+- [ ] 1.2 新增 `test/vroid-import.test.mjs` 的函式層級測試，直接呼叫 `dist/vroid.js`：（a）spec「已知角度」的三根骨骼；（b）D7 的 `075_Suwari02` 資料，八段四肢方向誤差都小於 2 度；（c）spec「手勢與權重的對應」的三個情境，以及權重 0 時該側既無 `handPreset` 也無指骨；（c 補充）`Good` 權重 1 時三根右手拇指骨深度等於 `vroidGoodThumb` 的 `[x, −y, −z]`，權重 0.5 時右手 15 根指骨等於 `fist` 角度換上該拇指後乘以 0.5；寫入的指骨向量不含 `-0`，例如 `Good` 的 `rightThumbProximal` 以 `deepEqual` 比對 `[0, 0, 0]` 通過；（d）`fixture()` 缺少 `LeftLowerLeg`、`Version: 2`、`RightHandAnimationName` 為 `R_Wave` 或 `L_Open`、權重 1.5、四元數全為 0 時都丟出錯誤，且訊息含對應欄位名稱（四元數全為 0 時含骨骼名稱）；（e）輸出不含 `extends`，鍵的順序符合 D5。驗證：`npm run build && node --test test/vroid-import.test.mjs` 通過。
 
 ## 2. CLI 指令
 

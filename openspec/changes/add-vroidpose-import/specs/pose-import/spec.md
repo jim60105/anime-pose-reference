@@ -33,7 +33,7 @@ CLI SHALL 提供 `import <file>`，把 `Version` 為 1 的 VRoid Studio `.vroidp
 - **THEN** 依輸出角度從 `hips` 逐層組合旋轉後，左右上臂、前臂、大腿與小腿的方向和來源關節位置（X 取相反數）相差不到 2 度
 
 ### Requirement: 手勢與權重的對應
-系統 SHALL 依 `L_`/`R_` 之後的名稱對應手勢：`Natural`→`relaxed`、`Grip`→`fist`、`V`→`peace`、`Open`→`open`、`Index`→`point`。權重 1 時寫入 `handPreset`；權重介於 0 與 1 時不寫該側 `handPreset`，改寫 15 根指骨，角度為手勢角度乘以權重；權重 0 時該側兩者都不寫。`Good` 視為拇指伸直的 `fist`。
+系統 SHALL 依 `L_`/`R_` 之後的名稱對應手勢：`Natural`→`relaxed`、`Grip`→`fist`、`V`→`peace`、`Open`→`open`、`Index`→`point`。權重 1 時寫入 `handPreset`；權重介於 0 與 1 時不寫該側 `handPreset`，改寫 15 根指骨，角度為手勢角度乘以權重；權重 0 時該側兩者都不寫。`Good` 寫成 `fist` 加上比讚專用的三根拇指角度。
 
 #### Scenario: 完整手勢
 - **WHEN** 左手為 `L_V`、權重 1
@@ -41,11 +41,11 @@ CLI SHALL 提供 `import <file>`，把 `Version` 為 1 的 VRoid Studio `.vroidp
 
 #### Scenario: 部分權重
 - **WHEN** 左手為 `L_Natural`、權重 0.5
-- **THEN** 輸出沒有 `handPreset.left`，左手 15 根指骨都已寫入，其中 `leftIndexProximal` 為 `[0, -5, -6]`
+- **THEN** 輸出沒有 `handPreset.left`，左手 15 根指骨都已寫入，其中 `leftIndexProximal` 等於 `relaxed` 手勢的左手 `leftIndexProximal` 每個分量乘以 0.5 後四捨五入到小數三位
 
 #### Scenario: 比讚
 - **WHEN** 右手為 `R_Good`、權重 1
-- **THEN** `handPreset.right` 為 `fist`，`rightThumbMetacarpal` 為 `[0, 28, 0]`，`rightThumbProximal` 與 `rightThumbDistal` 為 `[0, 0, 0]`
+- **THEN** `handPreset.right` 為 `fist`，`bones` 寫入三根右手拇指骨且沒有右手四指的指骨，三根拇指骨的角度和同一份手勢的 `fist` 拇指不同
 
 ### Requirement: 拒絕無法轉換的檔案
 系統 SHALL 在檔案不是 JSON、`Version` 不是 1、缺少任一根身體骨骼、四元數含非有限值或長度為零、手勢名稱不在對照表或前綴與左右不符、權重超出 0 到 1 時，以非零狀態結束並在 stderr 說明原因，欄位錯誤時含欄位名稱，且不寫入輸出檔。

@@ -6,6 +6,7 @@
 
 - 格式：所有檔案都是無 BOM 的 UTF-8 JSON，頂層鍵為 `Version`（皆為 1）、`LeftHandAnimationName`、`LeftHandAnimationWeight`、`RightHandAnimationName`、`RightHandAnimationWeight`、`BoneDefinition`、`VRoidCustomData`。`BoneDefinition` 含 `HipsPosition`、`SpineControlPointDeltaPosition` 兩個向量，以及 22 根骨骼的 `{x, y, z, w}` 四元數，沒有指骨。手勢名稱的前綴都與左右相符。
 - 座標驗證：`VRoidCustomData.Types` 是 Unity `HumanBodyBones` 的列舉值（0 為 Hips、13 為 LeftUpperArm、54 為 UpperChest 等），`Positions` 是擺姿後各關節相對於 Hips 的世界座標（Unity 軸向）。規劃時把 `BoneDefinition` 的四元數從 Hips 逐層相乘，套用在 T 姿勢的靜止方向（左臂 Unity −X、右臂 +X、腿 −Y）上，52 份檔案的上臂、前臂、大腿、小腿方向與 `Positions` 的差距最大 1.0 度、平均約 0.4 度。因此這些四元數就是「以世界軸向對齊的 T 姿勢為基準」的局部旋轉，和 three-vrm 正規化骨骼的定義相同，只差 Unity 左手座標。
+- 前置變更：`fix-mannequin-thumb-and-hand-presets` 歸檔後，`expand` 改用左手角度表並鏡射出右手，人偶拇指也改為 VRM 1.0 的 45 度方向。本設計只透過 `expand` 取得手勢角度，不依賴表中的具體數值。
 - 專案端：`src/stage.ts` 的 `poseAvatar` 以 `src/ik.ts` 的 `localRotation(angles, false)` 把角度套到 VRM 1.0 正規化骨骼（+Y 上、+Z 前、角色左方 +X）。`localAngles(q, false)` 是其反函式，並避開 Three 的萬向鎖分支。`src/limits.ts` 的 `fitAngles(angles, bounds)` 在等價角度中選出最符合限制的一組。`src/pose.ts` 的 `expand` 把 `handPreset` 展開成每手 15 根 VRM 1.0 指骨，`documentJson` 把數字陣列寫在同一行，`parseSource` 驗證尚未寫入磁碟的姿勢文字。
 - 第三方讀取器 comfyui-vrm-pose-editor（MIT）對 VRM 1.0 另外右乘手調的 X 軸修正（Spine −10 度、Chest 18 度等）。上述位置驗證顯示不加修正就已吻合，所以本設計不採用那些常數，也不引用其程式碼。另外兩個讀取器 web-vrm-poser（k3peta，commit ce7d553）與 VRoidSuperConverter（CSTestCS，commit c968813，未見授權檔）同樣只做 `(x, -y, -z, w)`、不加修正；後者的 README 表示曾以 VRoid Studio 存出的姿勢驗證。兩者只作參考，不複製程式碼。
 - 靜止骨架：以 `Positions` 反推每根骨骼在父骨骼座標中的靜止位移，52 份檔案的結果一致，脊椎、胸、頸、頭的位移都接近 +Y（Z 分量最大約 0.014 公尺，Chest 約後傾 8 度），手臂沿 ±X、腿沿 −Y。也就是說 VRoid 的零旋轉骨架就是 T 姿勢，不存在需要修正補償的彎曲脊椎；脊椎的輕微曲線屬於骨骼位置，由各模型自己的骨架呈現。
@@ -41,6 +42,10 @@ export const vroidBones = [
 ] as const;
 export const vroidHands = {
   Natural: 'relaxed', Grip: 'fist', V: 'peace', Open: 'open', Index: 'point', Good: 'fist',
+} as const;
+/** Thumb angles for VRoid's thumbs-up, left hand; the right hand uses [x, -y, -z]. Fitted by eye on a spec-compliant VRM. */
+export const vroidGoodThumb = {
+  ThumbMetacarpal: [0, -15, 0], ThumbProximal: [0, 0, 0], ThumbDistal: [0, 0, 0],
 } as const;
 export type VroidOptions = {
   id: string;
@@ -99,14 +104,16 @@ bones[name] = fitAngles(localAngles(q, false), limits[name]).map(round) as Vec;
 | --- | --- | --- |
 | `w === 0` | 不寫 | 無 |
 | `w === 1` 且 `shape !== 'Good'` | `vroidHands[shape]` | 無 |
-| `w === 1` 且 `shape === 'Good'` | `fist` | 三根拇指骨，角度取 `open` 手勢的拇指 |
+| `w === 1` 且 `shape === 'Good'` | `fist` | 三根拇指骨，角度取 `vroidGoodThumb`（右手為 `[x, −y, −z]`） |
 | `0 < w < 1` | 不寫 | 15 根指骨，角度為該手勢的 15 根角度乘以 `w` 後 `round` |
 
-- 寫入的每個指骨向量（包含 `Good` 的三根拇指骨）都要經過 `round`，因為 `expand` 會回傳 `-0`（例如右手 `open` 拇指的 `[0, -0, 0]`），而 `node:assert/strict` 的 `deepEqual` 會區分 `-0` 與 `0`。
-- 手勢的指骨角度一律由 `expand({ handPreset: { [side]: preset }, bones: {} } as unknown as Pose)` 產生，不另寫一套角度表。`Good` 的 15 根角度是 `fist` 的結果，再以 `open` 結果的 `${side}ThumbMetacarpal`、`${side}ThumbProximal`、`${side}ThumbDistal` 取代。
+- 寫入的每個指骨向量（包含 `Good` 的三根拇指骨）都要經過 `round`，因為鏡射或縮放可能產生 `-0`（例如 `vroidGoodThumb` 的 `[0, 0, 0]` 鏡射成右手時），而 `node:assert/strict` 的 `deepEqual` 會區分 `-0` 與 `0`。
+- 手勢的指骨角度一律由 `expand({ handPreset: { [side]: preset }, bones: {} } as unknown as Pose)` 產生，不另寫一套角度表。`Good` 的 15 根角度是 `fist` 的結果，再以 `vroidGoodThumb` 的三根拇指（左手原值，右手 `[x, −y, −z]`）取代。
+- `vroidGoodThumb` 的來源：規劃 `fix-mannequin-thumb-and-hand-presets` 時，在符合規範的本機 VRM 上以 `fist` 加上不同拇指角度渲染，和使用者在本機拍攝的 VRoid Thumbs Up 截圖目測比對，左手 Metacarpal 的 Y 為 −15 度時拇指伸直並略離四指，最接近截圖。舊設計借用 `open` 的拇指，但修正後的 `open` 拇指幾乎貼著手掌，不再適用。
 - 指骨依 `expand` 的回傳順序寫在身體骨骼之後，先左手再右手。`handPreset` 只在至少一側有值時寫入，且只含有值的那側。
 - 理由：`bones` 的指骨角度本來就優先於 `handPreset`，不必改 Schema。VRoid 在權重低於 1 時從哪個手形混合並無文件；本設計假設從 T 姿勢的平直手指（全部為 0）線性縮放，列為使用者可推翻的決定。
 - 副作用：權重低於 1 或 `Good` 的那側寫的是明確指骨，子姿勢只改 `handPreset` 時該側的手指不會改變（`Good` 只有拇指維持原值）。說明文件與 `SKILL.md` 須提醒改用指骨角度覆寫。
+- 替代方案：新增第六種 `handPreset`。不採用，因為比讚只出現在匯入流程，不值得擴充 Schema。
 - 替代方案：權重一律忽略、`Good` 對應最接近的 `fist` 並只發出警告。較簡單但會讓 37/104 隻手過度彎曲，且失去比讚的拇指。
 
 ### D5：輸出文件的欄位與順序
