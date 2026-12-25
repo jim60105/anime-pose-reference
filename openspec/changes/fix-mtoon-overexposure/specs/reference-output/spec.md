@@ -13,7 +13,7 @@ render SHALL 以同一相機與解析度提供彩圖、黑白剪影、線性深�
 
 #### Scenario: MToon 彩圖不過曝
 - **WHEN** 將內建人偶的全部材質改為 MToon，主色設為線性 RGB (0.87, 0.72, 0.65)，陰影色設為 (0.6, 0.45, 0.42)，分別存成 VRM 1.0 與 0.x 模型，以 standing-neutral 姿勢及 300 × 400 像素相機執行 `render --style vrm`
-- **THEN** 在 `silhouette.png` 的前景範圍內，`color.png` 三個通道都達 254 以上的像素少於 1%，前景紅色通道的平均值高於 128
+- **THEN** 在 `silhouette.png` 的前景範圍內，`color.png` 三個通道都達 254 以上的像素少於 1%，紅色通道平均值介於 200 到 250，且比藍色通道平均值高出 15 以上
 
 #### Scenario: 替代材質沿用三點光源
 - **WHEN** 以同一姿勢與相機，分別對內建人偶及其全部材質改為 MToon 的 VRM 1.0 版本執行 `render --style mannequin` 與 `preview`

@@ -2,7 +2,7 @@
 
 ## Why
 
-使用 MToon（動畫風卡通）材質的 VRM 模型，在 Pose Studio 的 3D 畫面與 `render --style vrm` 的彩圖中都嚴重過曝，膚色與淺色衣物變成純白。`src/stage.ts` 的 `loadAvatar` 為內建人偶的 `MeshStandardMaterial` 調整了一盞半球光（1.25）與三盞方向光（2.1、0.9、2.3）。`@pixiv/three-vrm` 的 MToon 著色器不論受光面朝向，每盞方向光都會加上一份亮部或陰影色除以 π 的亮度，總和約為作者設定顏色的兩倍。以一個 MToon 模型擺站姿量測，現有光源下約四成角色像素為純白；改用一盞強度 π 的方向光後沒有純白像素，平均亮度也與未打光的原始底色相近。
+使用 MToon（動畫風卡通）材質的 VRM 模型，在 Pose Studio 的 3D 畫面與 `render --style vrm` 的彩圖中都嚴重過曝，膚色與淺色衣物變成純白。`src/stage.ts` 的 `loadAvatar` 為內建人偶的 `MeshStandardMaterial` 調整了一盞半球光（1.25）與三盞方向光（2.1、0.9、2.3）。`@pixiv/three-vrm` 的 MToon 著色器不論受光面朝向，每盞方向光都會加上一份亮部或陰影色除以 π 的亮度，因此總和約為作者設定顏色的兩倍。MToon 的參考光源是一盞強度 π 的方向光，在這盞光下，受光面剛好呈現作者設定的顏色。
 
 ## What Changes
 

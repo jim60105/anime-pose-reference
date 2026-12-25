@@ -60,7 +60,7 @@
 
 ### 5. 不採用整體調暗
 
-整體調暗所有光源需要約 0.5 的係數才能消除純白區域，也會讓內建人偶變暗，違反「內建人偶輸出不變」，因此不採用。
+整體調暗所有光源必須調得很暗才能消除純白區域，也會讓內建人偶變暗，違反「內建人偶輸出不變」，因此不採用。
 
 ### 6. 測試用 MToon 模型
 
@@ -69,7 +69,7 @@
 - VRM 1.0：在 `pbrMetallicRoughness.baseColorFactor` 寫入主色，加上 `VRMC_materials_mtoon` 擴充與陰影色，並在 `extensionsUsed` 加入 `VRMC_materials_mtoon`。可指定只轉換部分材質，用來測試混合材質。
 - VRM 0.x：先以 `writeVrm0` 轉出，再為每個材質寫入 `shader: 'VRM/MToon'` 的 `materialProperties`。VRM 0.x 的顏色以 sRGB 儲存，載入時會轉回線性值。
 
-選用淺色作為主色，是因為現有光源下 MToon 的受光面與陰影面都會超過 1.0 而變成純白，修正後最亮的通道約為 240，測試因此能明確分辨修正前後。
+選用偏暖的淺色作為主色。背景與格線的紅色都低於藍色，測試因此能以「紅減藍」辨認模型像素。選用淺色，是因為現有光源下 MToon 的受光面與陰影面都會超過 1.0 而變成純白，修正後最亮的通道約為 240，測試因此能明確分辨修正前後。
 
 ## 程式契約
 
@@ -235,7 +235,7 @@ export function writeMToonVrm0(source, destination) {
 
 1. `MToon detection covers mixed and VRM 0.x models`：以 `new GLTFLoader().register((p) => new VRMLoaderPlugin(p)).parseAsync(arrayBuffer, '')` 載入模型，以 `gltf.userData.vrm.scene.traverseVisible` 收集 `isMesh` 節點，再呼叫 `usesMToon`。內建人偶為 `false`，`writeMToon(src, file, [0])` 轉出的混合模型為 `true`，`writeMToonVrm0` 轉出的模型為 `true`。
 2. `selectLights shows the toon light only for model materials`：以 `{ standardLights: [new T.HemisphereLight(), new T.DirectionalLight()], toonLights: [new T.DirectionalLight()] }` 呼叫。`'model'` 時標準光源全部隱藏、MToon 光源顯示，`'replacement'` 時相反。`toonLights: null` 時，兩種模式下標準光源都顯示。
-3. `MToon colour renders are not blown out`：姿勢檔為 `{ schemaVersion: '1.0', id: 'mtoon-light', extends: 'standing-neutral', camera: { resolution: [300, 400] } }`，分別以 `writeMToon` 與 `writeMToonVrm0` 的輸出執行 `render <pose> --model <file> --style vrm -o <dir>`。以 pngjs 解碼 `silhouette.png` 與 `color.png`。前景是 `silhouette` 紅色通道為 255 的像素。斷言前景數大於 0，`color` 中三個通道都 ≥ 254 的前景像素少於前景的 1%，前景紅色通道平均值大於 128。
+3. `MToon colour renders are not blown out`：姿勢檔為 `{ schemaVersion: '1.0', id: 'mtoon-light', extends: 'standing-neutral', camera: { resolution: [300, 400] } }`，分別以 `writeMToon` 與 `writeMToonVrm0` 的輸出執行 `render <pose> --model <file> --style vrm -o <dir>`。以 pngjs 解碼 `silhouette.png` 與 `color.png`。前景是 `silhouette` 紅色通道為 255 的像素。斷言前景數大於 0，`color` 中三個通道都 ≥ 254 的前景像素少於前景的 1%，前景紅色通道平均值介於 200 到 250，且前景紅色通道平均值減去藍色通道平均值大於 15。修正後主色的受光面約為 (240, 221, 211)，陰影面約為 (203, 179, 173)。背景色 (243, 245, 246) 的紅減藍為負值，過曝的白色為 0，強度太低的光源會讓紅色平均值低於 200，所以這三個條件能分辨模型未畫出、過曝與光源太暗。
 4. `replacement passes keep the standard lights for MToon models`：同一姿勢檔，分別以內建人偶與 `writeMToon` 的全 MToon 輸出執行 `render --style mannequin` 與 `preview`。斷言 `color`、`silhouette`、`depth`、`normal`、`part_id` 與 `debug_sheet` 解碼後的 `data` 以 `Buffer.equals` 比對相同。
 
 測試 3 與 4 各次 CLI 呼叫的逾時設為 60000 ms，兩個測試各設 `{ timeout: 180000 }`。
@@ -255,16 +255,16 @@ export function writeMToonVrm0(source, destination) {
     try {
       await frames();
       const shot = PNG.sync.read(await page.getByTestId('viewport-canvas').screenshot());
-      const background = [0xf4, 0xf7, 0xf6];
-      let foreground = 0;
+      // The fixture colour is warm (red well above blue); the background, grid and white are not.
+      let model = 0;
       let white = 0;
       for (let i = 0; i < shot.data.length; i += 4) {
-        const rgb = [shot.data[i], shot.data[i + 1], shot.data[i + 2]];
-        if (rgb.some((v, c) => Math.abs(v - background[c]) > 4)) foreground++;
-        if (rgb.every((v) => v >= 254)) white++;
+        const [r, g, b] = [shot.data[i], shot.data[i + 1], shot.data[i + 2]];
+        if (r - b > 15) model++;
+        if (r >= 254 && g >= 254 && b >= 254) white++;
       }
-      assert.ok(foreground >= 0.01 * shot.width * shot.height, `foreground ${foreground}`);
-      assert.ok(white < 0.01 * foreground, `white ${white} of ${foreground}`);
+      assert.ok(model >= 0.01 * shot.width * shot.height, `model ${model}`);
+      assert.ok(white < 0.01 * model, `white ${white} of ${model}`);
     } finally {
       await style.evaluate((node) => node.remove());
     }
