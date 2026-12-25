@@ -45,11 +45,13 @@ VRoid Studio 沒有說明權重的混合方式，程式假設手指從 T 姿勢�
 
 ## 角度警告
 
-指令成功時會在 stdout 列出 `warnings`。VRoid Studio 不限制膝蓋扭轉，因此多數姿勢的小腿會超出預設角度限制。匯入時保留原本的角度，若要比較截斷後的結果，可執行 `node dist/cli.js validate out/pose.json --clamp`。
+指定 `--out` 時，指令會在成功後的回應中以 `warnings` 列出超出限制的角度。省略 `--out` 時回應只有姿勢 JSON，請存檔後以 `validate` 查看警告。
+
+VRoid Studio 不限制膝蓋扭轉，因此多數姿勢的小腿會超出預設角度限制。匯入時保留原本的角度，若要比較截斷後的結果，可執行 `node dist/cli.js validate out/pose.json --clamp`。
 
 ## 模型缺少選用骨骼
 
-部分 VRM 模型沒有 `upperChest`、肩膀或 `neck` 等選用骨骼，VRM 0.x 模型尤其常見。`preview` 與 `render` 會略過這些骨骼的旋轉，手臂或頭部的方向因此會偏離原本的姿勢。缺少的骨骼列在 `report.json` 的 `missingBones`。內建人偶具備來源檔使用的全部骨骼。
+部分 VRM 模型沒有 `upperChest`、肩膀或 `neck` 等選用骨骼，VRM 0.x 模型尤其常見。`preview` 與 `render` 會略過這些骨骼的旋轉，手臂或頭部的方向因此會偏離原本的姿勢。缺少的骨骼列在 `missingBones`，`preview` 將它寫入 `report.json`，`render` 則寫入 `keypoints.json`。內建人偶具備來源檔使用的全部骨骼。
 
 ## 支援範圍
 
