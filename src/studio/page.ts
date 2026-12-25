@@ -845,9 +845,9 @@ const toolHints: Record<Tool, string> = {
 // Only drags of wrists and ankles keep the plane; a ring rotation moves children in all three axes.
 const planeHints: Record<ViewName, string> = {
   '3d': '',
-  front: '在正面拖曳手腕或腳踝只改變 X 與 Y。',
-  side: '在側面拖曳手腕或腳踝只改變 Y 與 Z。',
-  top: '在俯視拖曳手腕或腳踝只改變 X 與 Z。',
+  front: '在正面圖中拖曳手腕或腳踝只改變 X 與 Y。',
+  side: '在側面圖中拖曳手腕或腳踝只改變 Y 與 Z。',
+  top: '在俯視圖中拖曳手腕或腳踝只改變 X 與 Z。',
 };
 const panHint = '空白處：拖曳平移，滾輪或雙指縮放。';
 const cameraHints: Record<ViewName, string> = {
