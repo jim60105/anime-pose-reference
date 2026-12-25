@@ -49,7 +49,7 @@ done
 
 ### D3：描述
 
-匯入後只修改每份檔案的 `description` 欄位（用 `src/pose.ts` 的 `documentJson` 重新寫檔或直接編輯該行，其他欄位與順序不變），格式為 `VRoid 姿勢集 <原檔名>：<一句描述>。`，例如 `VRoid 姿勢集 075_Suwari02：側坐，雙腿併攏斜向右側，雙手輕放。`。描述依原檔名的日文羅馬拼音與 D4 的預覽圖撰寫，遵守專案的臺灣正體中文用語。名稱對照：
+匯入後只修改每份檔案的 `description` 欄位（用 `src/pose.ts` 的 `documentJson` 重新寫檔或直接編輯該行，其他欄位與順序不變），格式為 `VRoid 姿勢集 <原檔名>：<一句描述>。`，例如 `VRoid 姿勢集 075_Suwari02：側坐，雙腿併攏斜向右側，雙手輕放。`。描述依原檔名的日文羅馬拼音與 D4 的預覽圖撰寫，實作者必須逐一開啟 `previews/<id>.png` 看過再寫，不可只依名稱推測；遵守專案的臺灣正體中文用語。描述不影響渲染，所以預覽圖在描述之前產生即可，不必重繪。名稱對照：
 
 | 羅馬拼音 | 意思 |
 | --- | --- |
@@ -70,7 +70,7 @@ done
 
 ### D4：預覽圖
 
-取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery`。它會重繪全部 57 張；五份手工姿勢沒有改動，執行 `git restore previews/standing-neutral.png previews/seated.png previews/look-back.png previews/wave-casual.png previews/hands-on-hips.png` 丟棄重繪結果，只提交 `previews/vroid-*.png`。
+在匯入之後、撰寫描述之前，取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery | tee out/vroid-gallery.log`，保留每份姿勢的 `clipped`、`missing`、`warnings` 供 D7 使用。它會重繪全部 57 張；五份手工姿勢沒有改動，執行 `git restore previews/standing-neutral.png previews/seated.png previews/look-back.png previews/wave-casual.png previews/hands-on-hips.png` 丟棄重繪結果，只提交 `previews/vroid-*.png`。
 
 ### D5：測試
 
@@ -78,7 +78,10 @@ done
 
 ```js
 const poses = list();
-assert.ok(poses.length > 0);
+assert.deepEqual(
+  poses.map(({ id }) => id).filter((id) => !id.startsWith('vroid-')),
+  ['hands-on-hips', 'look-back', 'seated', 'standing-neutral', 'wave-casual'],
+);
 for (const { id } of poses) {
   const pose = loadPose(id);
   if (!id.startsWith('vroid-')) assert.deepEqual(check(pose).warnings, [], id);
@@ -92,22 +95,23 @@ for (const { id } of poses) {
 
 `readSource` 與 `locatePose` 已由該檔匯入。後兩行（Schema 比對與 `$schema` 檢查）保持不變。
 
-- 理由：數量斷言會隨資料變動，不屬於行為；匯入姿勢的價值在於不依賴其他檔案，所以檢查的是獨立性。手工姿勢仍維持零警告。
+- 第一個斷言依 `readdirSync` 的順序列出五份手工姿勢，刪除或改名手工姿勢仍會失敗；`vroid-` 姿勢的數量不固定，使用者審查後刪除部分姿勢也不必改測試。
+- 理由：總數斷言會隨匯入資料變動，不屬於行為；匯入姿勢的價值在於不依賴其他檔案，所以檢查的是獨立性。手工姿勢仍維持零警告。
 - 替代方案：截斷後收錄以通過原測試（偏移過大，見 Context），或只收錄 4 份沒有警告的姿勢（不符合使用者想收錄姿勢集的目標）。兩者列為使用者可推翻的決定。
 
 ### D6：文件
 
-- `docs/pose/library.md`：第一段改為「專案內建五份手工姿勢，以及從 VRoid 姿勢集轉換的 52 份姿勢」，其餘說明不變。現有表格保留並加上小標題「## 手工姿勢」。新增「## VRoid 姿勢集」一節：先用一段文字說明來源（作者 initialK、BOOTH 連結）、ID 以 `vroid-` 開頭、多數姿勢在預設限制下會出現角度警告但保留原值，並連到 [匯入 VRoid Studio 姿勢](import.md)；再放一張與現有表格同欄位的表格，每列為四視圖（`https://cdn.jsdelivr.net/gh/jim60105/anime-pose-reference@master/previews/<id>.png ':size=200'`）、ID（連到 `https://github.com/jim60105/anime-pose-reference/blob/master/poses/<id>.json`）與 D3 的描述（去掉「VRoid 姿勢集 <原檔名>：」前綴）。列的順序依 ID 排序。
+- `docs/pose/library.md`：第一段改為「專案內建五份手工姿勢，以及從 VRoid 姿勢集轉換的 52 份姿勢」，其餘說明不變。現有表格保留並加上小標題「## 手工姿勢」。新增「## VRoid 姿勢集」一節：先用一段文字說明來源（作者 initialK、BOOTH 連結）、ID 以 `vroid-` 開頭、多數姿勢在預設限制下會出現角度警告但保留原值、權重低於 1 或比讚的那隻手寫的是明確指骨（以 `extends` 繼承時只改 `handPreset` 不會改變手指，須覆寫指骨），並連到 [匯入 VRoid Studio 姿勢](import.md)；再放一張與現有表格同欄位的表格，每列為四視圖（`https://cdn.jsdelivr.net/gh/jim60105/anime-pose-reference@master/previews/<id>.png ':size=200'`）、ID（連到 `https://github.com/jim60105/anime-pose-reference/blob/master/poses/<id>.json`）與 D3 的描述（去掉「VRoid 姿勢集 <原檔名>：」前綴）。列的順序依 ID 排序。
 - `docs/license.md`：在「模型授權」之後新增「## 姿勢資料授權」，說明 `poses/vroid-*.json` 轉換自 initialK 的 VRoid Pose Collection（附 BOOTH 連結），並以臺灣正體中文摘要 Context 中的使用條件。
 - `AGENTS.md`：把「逐一檢查 `previews/` 下五張四視圖的構圖與關節方向。」改為「逐一檢查 `previews/` 下受影響姿勢的四視圖構圖與關節方向；只改單一姿勢時，丟棄其他預覽圖的重繪結果。」
 
 ### D7：人工審查文件
 
-實作者建立 `openspec/changes/import-vroid-pose-collection/review.md`：一張 52 列的表格，欄位為 ID、`import` 回報的警告數、預覽圖路徑、描述、使用者結論（保留／刪除），表格前列出檢查項目：身體朝向是否為正面、左右是否對調、手勢是否大致符合名稱、構圖是否裁掉手腳、描述是否符合圖片。這份文件不屬於自動測試，由使用者填寫。
+實作者建立 `openspec/changes/import-vroid-pose-collection/review.md`：一張 52 列的表格，欄位為 ID、`import` 回報的警告數、`out/vroid-gallery.log` 中該姿勢的 `clipped`、預覽圖路徑、描述、使用者結論（保留／刪除），表格前列出檢查項目：身體朝向是否為正面、左右是否對調、手勢是否大致符合名稱、構圖是否裁掉手腳、描述是否符合圖片。這份文件不屬於自動測試，由使用者填寫。
 
 ## Risks / Trade-offs
 
-- [儲存庫增加約 14 MB 的預覽圖] → 與現有預覽圖同一套機制；若使用者不接受，可改為只在 `docs/pose/library.md` 列出 ID 與描述，不提交 `previews/vroid-*.png`。
+- [儲存庫增加約 14 MB 的預覽圖；`npx skills add` 會複製整個儲存庫，每次安裝與更新 skill 都會下載這些圖；`docs/pose/library.md` 一頁會載入 52 張原尺寸 PNG，`:size=200` 只縮小顯示] → 與現有預覽圖同一套機制；若使用者不接受，可改為只在 `docs/pose/library.md` 列出 ID 與描述，不提交 `previews/vroid-*.png`。
 - [48 份姿勢在 `validate` 時出現警告，可能讓人以為內建姿勢有錯] → `docs/pose/library.md` 說明原因；手工姿勢仍零警告。
 - [`standing-neutral` 的全身相機可能裁到坐姿或大動作] → 列入 D7 的審查項目；使用者標記刪除或日後另開變更調整相機。
 - [`/tmp/pose` 在實作前被清除] → 匯入任務無法進行，實作者停止並請使用者重新提供姿勢集。
