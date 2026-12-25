@@ -59,6 +59,7 @@ const conflictBox = $<HTMLDivElement>('[data-testid="conflict"]');
 const conflictText = $<HTMLParagraphElement>('#conflict-text');
 const loadButton = $<HTMLButtonElement>('[data-testid="conflict-load"]');
 const keepButton = $<HTMLButtonElement>('[data-testid="conflict-keep"]');
+const sidePanel = $<HTMLElement>('.side');
 const switchBox = $<HTMLDivElement>('[data-testid="switch"]');
 const switchText = $<HTMLParagraphElement>('#switch-text');
 const switchButton = $<HTMLButtonElement>('[data-testid="switch-confirm"]');
@@ -71,7 +72,8 @@ const savedBox = $<HTMLParagraphElement>('#saved');
 const savedPath = $<HTMLElement>('[data-testid="saved-path"]');
 const copyButton = $<HTMLButtonElement>('#copy-path');
 const jointSelect = $<HTMLSelectElement>('#joint');
-const anglesBox = $<HTMLParagraphElement>('[data-testid="angles"]');
+const jointSide = $<HTMLSpanElement>('#joint-side');
+const anglesBox = $<HTMLDivElement>('[data-testid="angles"]');
 const warningList = $<HTMLUListElement>('[data-testid="warnings"]');
 const editList = $<HTMLUListElement>('[data-testid="edits"]');
 const undoButton = $<HTMLButtonElement>('#undo');
@@ -90,6 +92,14 @@ const modes: Record<PublicRun['mode'], string> = { preview: '四視圖', render:
 const time = new Intl.DateTimeFormat('zh-TW', {
   dateStyle: 'short',
   timeStyle: 'medium',
+  hourCycle: 'h23',
+});
+/** Compact time for the history list; the caption of the shown image keeps the full one. */
+const shortTime = new Intl.DateTimeFormat('zh-TW', {
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
   hourCycle: 'h23',
 });
 const describe = (run: PublicRun) =>
@@ -143,13 +153,17 @@ function renderRuns(runs: PublicRun[]) {
         button.dataset.mode = run.mode;
         const title = document.createElement('span');
         title.className = 'run-title';
-        title.textContent = `${modes[run.mode]}｜${run.poseId}`;
+        title.textContent = run.poseId;
+        const created = new Date(run.createdAt);
+        const when = document.createElement('time');
+        when.className = 'run-time';
+        when.dateTime = created.toISOString();
+        when.textContent = shortTime.format(created);
         const meta = document.createElement('span');
         meta.className = 'run-meta';
         meta.textContent =
-          `${sources[run.source]} · ${time.format(new Date(run.createdAt))}` +
-          (run.image ? '' : ' · 沒有圖片');
-        button.append(title, meta);
+          `${modes[run.mode]} · ${sources[run.source]}` + (run.image ? '' : ' · 沒有圖片');
+        button.append(title, when, meta);
         button.disabled = !run.image;
         button.addEventListener('click', () => {
           selected = run.id;
@@ -299,6 +313,36 @@ const degrees = (value: number) => `${value.toFixed(3)}°`;
 // No-break spaces keep each axis next to its value when the line wraps.
 const formatAngles = ([x, y, z]: Vec) =>
   `X\u00a0${degrees(x)}　Y\u00a0${degrees(y)}　Z\u00a0${degrees(z)}`;
+/** Same color as the marker in the 3D view. Color is never the only cue: names carry 左 or 右 too. */
+const sideOf = (name: string) => /^(left|right)/.exec(name)?.[0] ?? 'center';
+function sideDot(name: string) {
+  const dot = document.createElement('span');
+  dot.className = 'swatch ' + sideOf(name);
+  dot.setAttribute('aria-hidden', 'true');
+  return dot;
+}
+/** The three angles in fixed columns, so values line up between rows and while dragging. */
+function angleCells(angles: Vec) {
+  const row = document.createElement('span');
+  row.className = 'axes';
+  angles.forEach((value, i) => {
+    const cell = document.createElement('span');
+    const axis = document.createElement('span');
+    axis.className = 'axis';
+    axis.textContent = 'XYZ'[i];
+    cell.append(axis, ' ' + degrees(value));
+    row.append(cell, ' ');
+  });
+  return row;
+}
+/** List row with the side dot in its own column. */
+function dotted(name: string, ...content: (string | Node)[]) {
+  const item = document.createElement('li');
+  const text = document.createElement('div');
+  text.append(...content);
+  item.append(sideDot(name), text);
+  return item;
+}
 const jointOrder = [...bodyJoints, ...fingerJoints];
 const byJointOrder = (a: string, b: string) => {
   const rank = (name: string) =>
@@ -424,11 +468,12 @@ function renderEditor() {
   jointSelect.disabled = locked || !names.length;
 
   const info = joint ? describeJoint(joint, edits) : null;
+  jointSide.hidden = !joint;
+  jointSide.className = 'swatch ' + sideOf(joint ?? '');
   anglesBox.dataset.bone = joint ?? '';
-  anglesBox.textContent =
-    joint && info
-      ? `${boneLabel(joint)}：${formatAngles(info.angles)}`
-      : '點選 3D 畫面中的圓點，或從清單選取關節。使用移動工具時，可直接拖曳手腕與腳踝；要調整其他關節，請拖曳彩色圓環旋轉。';
+  anglesBox.replaceChildren(
+    joint && info ? angleCells(info.angles) : '點選 3D 畫面中的圓點，或從清單選取關節。',
+  );
   // A drag of a wrist or ankle edits the two bones above it, so their warnings are listed too.
   const limb = joint ? limbOf[joint] : undefined;
   const warnings = [
@@ -440,30 +485,28 @@ function renderEditor() {
   warningList.hidden = !warnings.length;
   warningList.replaceChildren(
     ...warnings.map((w) => {
-      const item = document.createElement('li');
-      item.dataset.bone = w.bone;
-      item.dataset.axis = w.axis;
       const [lo, hi] = w.bounds;
       const label = boneLabel(w.bone);
-      item.textContent =
+      const item = dotted(
+        w.bone,
         `${label}${/[A-Za-z0-9]$/.test(label) ? ' ' : ''}的 ${w.axis.toUpperCase()} 軸為 ${degrees(w.value)}，` +
-        `超出允許範圍 ${degrees(lo)} 至 ${degrees(hi)}` +
-        (w.clamped ? '，已截斷為邊界值' : '');
+          `超出允許範圍 ${degrees(lo)} 至 ${degrees(hi)}` +
+          (w.clamped ? '，已截斷為邊界值' : ''),
+      );
+      item.dataset.bone = w.bone;
+      item.dataset.axis = w.axis;
       return item;
     }),
   );
 
   const items = (Object.keys(edits) as Bone[]).sort(byJointOrder).map((bone) => {
-    const item = document.createElement('li');
+    const item = dotted(bone, boneLabel(bone), angleCells(edits[bone]!));
     item.dataset.bone = bone;
-    item.textContent = `${boneLabel(bone)}：${formatAngles(edits[bone]!)}`;
     return item;
   });
   for (const key of shown ? releasedTargets(shown.pose.ikTargets, edits) : []) {
-    const item = document.createElement('li');
+    const item = dotted(key, `將解除 IK 目標：${targetNames[key] ?? key}（${key}）`);
     item.dataset.target = key;
-    item.className = 'release';
-    item.textContent = `將解除 IK 目標：${targetNames[key] ?? key}（${key}）`;
     items.push(item);
   }
   if (!items.length) {
@@ -476,8 +519,12 @@ function renderEditor() {
 }
 
 function renderPrompt() {
+  const appeared = !!prompt && conflictBox.hidden && switchBox.hidden;
   conflictBox.hidden = prompt?.kind !== 'conflict';
   switchBox.hidden = prompt?.kind !== 'switch';
+  // The panel scrolls on its own in wide windows and may be showing the history. In narrow ones the
+  // page scrolls instead, and this leaves it where it is.
+  if (appeared) sidePanel.scrollTop = 0;
   if (!prompt || !shown) return;
   const { target } = prompt;
   if (prompt.kind === 'conflict')
@@ -792,8 +839,8 @@ document.addEventListener('keydown', (event) => {
 let tool: Tool = 'move';
 let view: ViewName = '3d';
 const toolHints: Record<Tool, string> = {
-  move: '移動工具：拖曳手腕或腳踝的圓點，或拖曳箭頭沿單一座標軸移動，手肘與膝蓋會自動彎曲。選取其他關節時會顯示旋轉圓環。',
-  rotate: '旋轉工具：點選圓點選取關節，拖曳彩色圓環旋轉。',
+  move: '拖曳手腕或腳踝，手肘與膝蓋會跟著彎曲；拖曳箭頭只沿單軸移動。其他關節以圓環旋轉。',
+  rotate: '點選圓點選取關節，再拖曳圓環旋轉。',
 };
 // Only drags of wrists and ankles keep the plane; a ring rotation moves children in all three axes.
 const planeHints: Record<ViewName, string> = {
@@ -802,11 +849,12 @@ const planeHints: Record<ViewName, string> = {
   side: '在側面圖中拖曳手腕或腳踝只改變 Y 與 Z。',
   top: '在俯視圖中拖曳手腕或腳踝只改變 X 與 Z。',
 };
+const panHint = '空白處：拖曳平移，滾輪或雙指縮放。';
 const cameraHints: Record<ViewName, string> = {
-  '3d': '拖曳空白處旋轉視角，按住右鍵或雙指拖曳可平移，捲動滾輪或雙指可縮放。',
-  front: '拖曳空白處平移，捲動滾輪或雙指可縮放。',
-  side: '拖曳空白處平移，捲動滾輪或雙指可縮放。',
-  top: '拖曳空白處平移，捲動滾輪或雙指可縮放。',
+  '3d': '空白處：拖曳旋轉視角，右鍵或雙指拖曳平移，滾輪或雙指縮放。',
+  front: panHint,
+  side: panHint,
+  top: panHint,
 };
 function renderTools() {
   for (const button of viewButtons)
