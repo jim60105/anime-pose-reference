@@ -1,16 +1,36 @@
 ---
 name: anime-pose-reference
 description: >-
-  Pose VRM avatars and generate drawing references with the anime-pose CLI on Linux.
-  Use this skill to create or validate pose JSON, mirror a pose, adjust joints or
-  camera settings, inspect a pose from four angles, or render matching color,
-  silhouette, depth, normal, skeleton, and body-part images.
+  Pose a 3D VRM mannequin and render anatomy references with the anime-pose CLI on
+  Linux, then trace them into SVG. Use this skill before drawing a human or anime
+  character as SVG, whenever limbs, hands, proportions, or foreshortening need to be
+  right, even if the user does not ask for a reference. Also use it to create or
+  validate pose JSON, mirror a pose, adjust joints or camera settings, inspect a pose
+  from four angles, or render matching color, silhouette, depth, normal, skeleton,
+  and body-part images.
 license: AGPL-3.0-or-later
+compatibility: Requires Linux, Node.js 24 or later, npm, and Chromium. The first build needs network access.
 ---
 
 # Pose a VRM avatar and render drawing references
 
-Run commands from the `anime-pose-reference` project root. For the first build, follow the [installation instructions](README.md#安裝與第一張圖) in the project's README.
+Use the rendered mannequin as the source of anatomy when drawing a figure. To draw a character as SVG, pose the mannequin, check it from four angles, render the references, and trace them. Do not estimate limb positions from memory.
+
+## Set up before the first command
+
+Run every command from the directory that contains this `SKILL.md`. Installing or updating the skill copies only the source files, so if `dist/cli.js` or `node_modules` is missing, build the CLI first:
+
+```bash
+npm ci
+npm run build
+node dist/cli.js doctor
+```
+
+If `doctor` reports that no browser is available, run `npx playwright install chromium` and try again. For other setup options, see the [installation guide](docs/getting-started.md).
+
+Updating the skill erases this directory. Store pose files and rendered images in the user's project, and pass absolute paths for them. In the examples below, replace `draft.json` and `out/...` with those paths. An `extends` value that names a built-in pose works from any location.
+
+## Choose a model
 
 Use the built-in mannequin by default. To switch avatars, add `--model /path/to/avatar.vrm` to both `preview` and `render`. Use a trusted local VRM file with embedded resources.
 
@@ -51,7 +71,7 @@ The user may rotate joints in the `studio` web page and save them into the same 
 
 - Re-read the pose file before every change. Angles that differ from what you last wrote are the user's decisions. Keep them unless the user asks you to change them.
 - An entry missing from `ikTargets` was released by a manual edit. Do not add it back.
-- Edits to a built-in pose are saved as a new file under `out/.studio/poses/`. If the user says they saved but the original file is unchanged, read the newest `run.json` under `out/.studio/runs/` whose `source` is `studio`, then continue with its `poseFile`.
+- Edits to a built-in pose are saved as a new file under `out/.studio/poses/`. Copy that file into the user's project, because a skill update erases it. To avoid this, preview a pose file in the user's project that extends the built-in pose before the user starts editing. If the user says they saved but the original file is unchanged, read the newest `run.json` under `out/.studio/runs/` whose `source` is `studio`, then continue with its `poseFile`.
 
 ## Coordinate and rotation conventions
 
@@ -66,4 +86,36 @@ The user may rotate joints in the `studio` web page and save them into the same 
 
 ## Render the final images
 
-Once the crop matches the composition and the pose looks natural with readable hands and feet, run `node dist/cli.js render draft.json --out out/final` with the same model and camera settings as the preview. Save the pose file and record the model version. Deliver the images from `out/final` as control images. Reserve the four-view sheet for inspection.
+Once the crop matches the composition and the pose looks natural with readable hands and feet, render with the same model and camera settings as the preview:
+
+```bash
+node dist/cli.js render draft.json --svg-reference --hand-detail --skeleton-occlusion --out out/final
+```
+
+Omit the three flags when only the raster control images are needed. Save the pose file and record the model version. Reserve the four-view sheet for inspection.
+
+Read `files` in the JSON response to see what this run wrote, because older files may remain in the directory. `skippedHands` lists any hand without a close-up and the reason.
+
+## Trace the references into an SVG
+
+| File | Use it for |
+| --- | --- |
+| `color.png` | Trace outlines and surface shapes. |
+| `skeleton.svg` | Read joint centers and limb directions as pixel coordinates. |
+| `skeleton-overlay.png` | View the skeleton on top of the color image. |
+| `hand-left.png`, `hand-right.png` | Trace the fingers at four times the original size. |
+| `hand-left.svg`, `hand-right.svg` | Read finger joints in the matching close-up. |
+| `silhouette.png`, `part_id.png` | Check the outer contour and where body parts meet. |
+| `depth.png`, `normal.png` | Decide which part is in front and how surfaces turn. |
+
+1. Set the drawing's `viewBox` to the pixel size of `color.png`. `skeleton.svg` uses the same coordinates, with the origin at the top left, X to the right, and Y down.
+2. Look at `color.png` and `skeleton-overlay.png`, then place the head, torso, and limbs along the joints. Select a joint by ID, such as `joint-leftHand`, or every segment of a bone by attribute, such as `[data-edge="edge-leftLowerArm-leftHand"]`. Left and right follow the avatar.
+3. Trace contours from `color.png`. The skeleton marks joint centers inside the body, so do not use its lines as outlines.
+4. Order the shapes by what is in front. Solid skeleton lines are `visible`, dashed lines are `occluded`, and translucent lines are `unknown`. Resolve `unknown` segments by checking the color and depth images.
+5. Trace each hand over its close-up, then map it back. A point `(u, v)` in the close-up is `(x0 + u / 4, y0 + v / 4)` in the full image, where `x0` and `y0` are `data-x` and `data-y` on the root of the hand SVG. For a whole group, use `transform="translate(x0 y0) scale(0.25)"` with the numbers filled in.
+6. Add hair, clothing, and facial features on top of the traced body. The built-in mannequin has no hair or clothing. If they change the silhouette, render a suitable avatar with `--model`.
+7. Rasterize the finished SVG at the size of `color.png` and compare the two. Fix limbs that drift from the reference, then remove any embedded reference image or skeleton layer before delivery.
+
+If the pose itself looks wrong while tracing, go back to the pose file and render again. Correcting it only in the SVG breaks the match with the references.
+
+For details, see the documentation on the [skeleton layer](docs/output/skeleton-svg.md), [hand close-ups](docs/output/hand-detail.md), and [occlusion states](docs/output/occlusion.md).
