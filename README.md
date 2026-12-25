@@ -72,6 +72,7 @@ node dist/cli.js render wave-casual    # 六種參考圖，寫入 out/render/
 | `list` | 列出內建姿勢 |
 | `validate` | 檢查姿勢檔，不載入模型 |
 | `mirror` | 交換姿勢的左右兩側，存成新檔 |
+| `import` | 將 VRoid Studio 的 .vroidpose 轉成姿勢檔 |
 | `preview` | 產生四視圖與檢查報告 |
 | `render` | 輸出六種參考圖與關節座標 |
 | `studio` | 啟動 Pose Studio 網頁 |
@@ -87,7 +88,7 @@ node dist/cli.js render wave-casual    # 六種參考圖，寫入 out/render/
 | 主題 | 內容 |
 | --- | --- |
 | 開始使用 | [安裝與第一張圖](docs/getting-started.md)、[調整姿勢與批次出圖](docs/workflow.md) |
-| 姿勢 | [自訂姿勢](docs/pose/format.md)、[指定手腕或腳踝的位置](docs/pose/ik.md)、[姿勢庫](docs/pose/library.md) |
+| 姿勢 | [自訂姿勢](docs/pose/format.md)、[指定手腕或腳踝的位置](docs/pose/ik.md)、[匯入 VRoid Studio 姿勢](docs/pose/import.md)、[姿勢庫](docs/pose/library.md) |
 | 參考圖 | [輸出檔案](docs/output/files.md)、[編輯骨架](docs/output/skeleton-svg.md)、[手部特寫](docs/output/hand-detail.md)、[遮擋狀態](docs/output/occlusion.md) |
 | Pose Studio | [查看姿勢](docs/studio/overview.md)、[調整關節](docs/studio/joints.md)、[視角與移動工具](docs/studio/view-and-move.md)、[儲存與重拍](docs/studio/saving.md)、[API](docs/studio/api.md)、[連線與安全性](docs/studio/connection.md) |
 | 專案 | [開發與規格](docs/development.md)、[授權](docs/license.md) |

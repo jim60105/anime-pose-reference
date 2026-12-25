@@ -5,9 +5,9 @@ description: >-
   Linux, then trace them into SVG. Use this skill before drawing a human or anime
   character as SVG, whenever limbs, hands, proportions, or foreshortening need to be
   right, even if the user does not ask for a reference. Also use it to create or
-  validate pose JSON, mirror a pose, adjust joints or camera settings, inspect a pose
-  from four angles, or render matching color, silhouette, depth, normal, skeleton,
-  and body-part images.
+  validate pose JSON, mirror a pose, import a VRoid Studio `.vroidpose`, adjust joints
+  or camera settings, inspect a pose from four angles, or render matching color,
+  silhouette, depth, normal, skeleton, and body-part images.
 license: AGPL-3.0-or-later
 compatibility: Requires Linux, Node.js 24 or later, npm, and Chromium. The first build needs network access.
 ---
@@ -40,6 +40,7 @@ For repeated previews, run `node dist/cli.js worker --idle 300` in a separate te
 
 - **Adapt a preset.** Run `node dist/cli.js list` and choose the closest pose. Save the example below as `draft.json`. Set `extends` to the chosen preset ID and override just the fields that need to change.
 - **Mirror a pose.** Run `node dist/cli.js mirror wave-casual -o draft.json`. To mirror an existing file, replace `wave-casual` with its path and choose a different output filename.
+- **Import a VRoid Studio pose.** Run `node dist/cli.js import pose.vroidpose -o draft.json`. The command never overwrites a file. Imported hands with weight below 1 or `Good` are explicit finger bones, so override finger bones rather than `handPreset`. See [importing poses](docs/pose/import.md) for the gesture mapping.
 
 ```json
 {
