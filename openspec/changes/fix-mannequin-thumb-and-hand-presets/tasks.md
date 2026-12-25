@@ -4,8 +4,8 @@
 
 ## 1. 人偶拇指
 
-- [ ] 1.1 依 design.md D1 修改 `src/generate.ts` 的 `oval`、加入 `THUMB_DROP` 與大魚際外形，並改寫手指迴圈。驗證：`npm run build` 成功；`git diff --stat` 顯示 `models/studio.vrm` 改變。
-- [ ] 1.2 依 D3 在 `test/studio-model.test.mjs` 新增 `thumbs follow the VRM 1.0 T-pose`。驗證：`node --test test/studio-model.test.mjs` 通過，包含既有的「重建結果一致」測試。
+- [x] 1.1 依 design.md D1 修改 `src/generate.ts` 的 `oval`、加入 `THUMB_DROP` 與大魚際外形，並改寫手指迴圈。驗證：`npm run build` 成功；`git diff --stat` 顯示 `models/studio.vrm` 改變。
+- [x] 1.2 依 D3 在 `test/studio-model.test.mjs` 新增 `thumbs follow the VRM 1.0 T-pose`。驗證：`node --test test/studio-model.test.mjs` 通過，包含既有的「重建結果一致」測試。
 
 ## 2. 手勢角度表
 
