@@ -38,7 +38,7 @@ For repeated previews, run `node dist/cli.js worker --idle 300` in a separate te
 
 ## Create or mirror a pose
 
-- **Adapt a preset.** Run `node dist/cli.js list` and choose the closest pose. Save the example below as `draft.json`. Set `extends` to the chosen preset ID and override just the fields that need to change.
+- **Adapt a preset.** Run `node dist/cli.js list` and choose the closest pose. Save the example below as `draft.json`. Set `extends` to the chosen preset ID and override just the fields that need to change. Presets whose IDs start with `vroid-` keep their original VRoid Studio angles, and most exceed the default joint limits, so `validate` warnings inherited from them are expected. About half also store explicit finger bones. To change a hand that has them, override those bones rather than `handPreset`.
 - **Mirror a pose.** Run `node dist/cli.js mirror wave-casual -o draft.json`. To mirror an existing file, replace `wave-casual` with its path and choose a different output filename.
 - **Import a VRoid Studio pose.** Run `node dist/cli.js import pose.vroidpose -o draft.json`. The command never overwrites a file. A hand with a weight between 0 and 1 is written as explicit finger bones, and `Good` at weight 1 as explicit thumb bones, so override those bones rather than `handPreset`. See [importing poses](docs/pose/import.md) for the gesture mapping.
 
