@@ -122,14 +122,14 @@ for (const { id } of poses) {
   - 整頁不再出現 `.png`。
 - `docs/license.md`：在「模型授權」之後新增「## 姿勢資料授權」，說明 `poses/vroid-*.json` 轉換自 initialK 的 VRoid Pose Collection（附 BOOTH 連結），並以臺灣正體中文摘要 Context 中的使用條件。
 - `docs/development.md`：
-  - 「建置與測試」一節中，在「未指定自訂模型時，`npm run gallery` 會重建[姿勢庫](pose/library.md)的預覽圖。」之後加入：「圖庫輸出的 PNG 由 Git 忽略，儲存庫只提交 AVIF。重建後，在 `previews/` 目錄內以 [format-converter.sh](https://github.com/jim60105/sd-image-format-converter) 轉換受影響姿勢的圖片，例如 `format-converter.sh 'wave-casual.png' .avif`；人偶改變時以 `'*.png'` 轉換全部圖片。這支工具需要 ImageMagick 與 ExifTool 12.81 以上版本，它會覆寫同名的 AVIF，並對每個檔案印出可以忽略的 `Warning: No writable tags set`。刪除內建姿勢時，一併刪除 `previews/` 下同名的 PNG 與 AVIF。」
+  - 「建置與測試」一節中，在「未指定自訂模型時，`npm run gallery` 會重建[姿勢庫](pose/library.md)的預覽圖。」之後加入：「圖庫輸出的 PNG 由 Git 忽略，儲存庫只提交 AVIF。執行圖庫前先以 `rm -f previews/*.png` 清除舊的 PNG，以免已刪除或改名的姿勢留下舊圖。重建後，在 `previews/` 目錄內以 [format-converter.sh](https://github.com/jim60105/sd-image-format-converter) 轉換受影響姿勢的圖片，例如 `format-converter.sh 'wave-casual.png' .avif`。以 `extends` 繼承所改姿勢的其他姿勢也算受影響；人偶、光源或渲染程式改變時，以 `'*.png'` 轉換全部圖片。這支工具需要 ImageMagick 與 ExifTool 12.81 以上版本，它會覆寫同名的 AVIF，並對每個檔案印出可以忽略的 `Warning: No writable tags set`。刪除內建姿勢時，一併刪除 `previews/` 下同名的 PNG 與 AVIF。」
   - 「文件網站」一節最後一段的「重建圖片並推送後」改為「重建圖片（預覽圖須轉成 AVIF）並推送後」，其餘不變。
-- `AGENTS.md`：把「逐一檢查 `previews/` 下五張四視圖的構圖與關節方向。」改為「逐一檢查 `previews/` 下受影響姿勢的 PNG 四視圖構圖與關節方向。PNG 由 Git 忽略，依[開發與規格](docs/development.md)把受影響姿勢轉成 AVIF 後只提交這些 AVIF。」該行前半句不變。
+- `AGENTS.md`：把「逐一檢查 `previews/` 下五張四視圖的構圖與關節方向。」改為「逐一檢查 `previews/` 下受影響姿勢（含以 `extends` 繼承它的姿勢）的 PNG 四視圖構圖與關節方向。PNG 由 Git 忽略，依[開發與規格](docs/development.md)把受影響姿勢轉成 AVIF 後只提交這些 AVIF。」該行前半句不變。
 - 追蹤的檔案中不寫入任何使用者家目錄路徑，工具只以名稱與公開儲存庫網址指稱。
 
 ### D7：人工審查文件
 
-實作者建立 `openspec/changes/import-vroid-pose-collection/review.md`：一張 52 列的表格，欄位為 ID、`import` 回報的警告數、`out/vroid-gallery.log` 中該姿勢的 `clipped`、AVIF 預覽圖路徑（`previews/<id>.avif`）、描述、使用者結論（保留／刪除）。表格前列出檢查項目：身體朝向是否為正面、左右是否對調、手勢是否大致符合名稱、構圖是否裁掉手腳、描述是否符合圖片、AVIF 壓縮後手指與關節線條是否仍清楚（可與本機被忽略的同名 PNG 比對）。另列一行，請使用者確認五張手工姿勢的 AVIF 與原 PNG 相比沒有明顯失真。這份文件不屬於自動測試，由使用者填寫。
+實作者建立 `openspec/changes/import-vroid-pose-collection/review.md`：一張 52 列的表格，欄位為 ID、`import` 回報的警告數、`out/vroid-gallery.log` 中該姿勢的 `clipped`、AVIF 預覽圖路徑（`previews/<id>.avif`）、描述、使用者結論（保留／刪除）。表格前列出檢查項目：身體朝向是否為正面、左右是否對調、手勢是否大致符合名稱、構圖是否裁掉手腳、描述是否符合圖片、AVIF 壓縮後手指與關節線條是否仍清楚（可與本機被忽略的同名 PNG 比對）。另列一行，請使用者確認五張手工姿勢的 AVIF 與原 PNG 相比沒有明顯失真。被忽略的 PNG 不會隨合併進入使用者的工作目錄，因此文件中寫明取得比對用 PNG 的方式：五張手工姿勢的原圖以 `mkdir -p out/png && git show dc256bf:previews/<id>.png > out/png/<id>.png` 取出，52 張 `vroid-` 圖以 `env -u ANIME_POSE_MODEL npm run gallery` 重新產生。這份文件不屬於自動測試，由使用者填寫。
 
 ### D8：轉換 AVIF 並移除已提交的 PNG
 
@@ -138,18 +138,20 @@ for (const { id } of poses) {
 ```sh
 (cd previews && format-converter.sh '*.png' .avif)
 git rm --cached -q previews/standing-neutral.png previews/seated.png previews/look-back.png previews/wave-casual.png previews/hands-on-hips.png
+git add previews/*.avif
 ```
 
 - 子殼層讓工具在 `previews/` 內執行，輸出寫在 `previews/`；`previews/` 沒有子目錄，遞迴搜尋只會找到這 57 張 PNG。
 - 工具不以結束碼回報個別檔案失敗，因此以 tasks.md 列出的數量與尺寸檢查判斷結果。
-- `git rm --cached` 只把五張 PNG 移出索引，本機檔案保留，並因 D4 的 `.gitignore` 而被忽略；本機的 57 張 PNG 可供 D7 比對畫質。
+- `git rm --cached` 只把五張 PNG 移出索引，本機檔案保留，並因 D4 的 `.gitignore` 而被忽略；本機的 57 張 PNG 可供實作者比對畫質。`git add previews/*.avif` 把 57 張 AVIF 加入索引，避免只提交 PNG 的刪除而讓文件網址失效。
 - 先寫描述再轉換，是因為描述依 PNG 撰寫，而轉換只需在提交前完成；若描述過程中重跑了 `npm run gallery`，須再執行一次 D4 第 3 步再轉換。
 - 替代方案：五張手工姿勢維持 PNG，只有 52 張新圖用 AVIF。不採用，使用者決定五張也轉換，讓 `previews/` 只有一種格式，文件網址也一致。
 
 ## Risks / Trade-offs
 
 - [之後的貢獻者執行 `npm run gallery` 後忘記轉換，提交的 AVIF 與姿勢不一致] → `docs/development.md` 與 `AGENTS.md` 都寫明轉換步驟；`.gitignore` 讓 PNG 不會被誤提交。這是使用者接受的手動流程，不加入自動檢查。
-- [本機殘留已刪除姿勢的 PNG，日後以 `'*.png'` 轉換時又產生該姿勢的 AVIF] → `docs/development.md` 要求刪除姿勢時一併刪除同名的 PNG 與 AVIF；Workflow follow-up 也照此處理 `review.md` 標記刪除的姿勢。
+- [本機殘留已刪除或改名姿勢的 PNG（包括別人在其他複本刪除的姿勢），日後以 `'*.png'` 轉換時又產生該姿勢的 AVIF] → `docs/development.md` 要求執行圖庫前先清除 `previews/*.png`，刪除姿勢時一併刪除同名的 PNG 與 AVIF；Workflow follow-up 也照此處理 `review.md` 標記刪除的姿勢。
+- [只改 `standing-neutral` 時只轉換它一張，繼承它的四份手工姿勢留下舊 AVIF] → `docs/development.md` 與 `AGENTS.md` 寫明繼承的姿勢也算受影響。
 - [AVIF 以品質 80 有損壓縮，細線或手指可能失真] → 列入 D7 的審查項目，使用者可比對本機 PNG；四視圖只供文件網站顯示，出圖流程仍使用 CLI 輸出的 PNG。
 - [不支援 AVIF 的舊瀏覽器無法在文件網站顯示預覽圖] → 目前主要瀏覽器都支援 AVIF；預覽圖只用於文件網站，不影響 CLI 與 skill 的使用。
 - [`npx skills add` 會複製儲存庫] → 安裝內容中的預覽圖從約 15 MB 的 PNG 降為約 1.6 MB 的 AVIF；五張舊 PNG 仍在 Git 歷史中，本變更不改寫歷史。
