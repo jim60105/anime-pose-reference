@@ -16,9 +16,9 @@
 
 ## 4. 說明文件
 
-- [ ] 4.1 更新 `README.md` 的儲存、重拍與衝突說明，移除「尚無法儲存」的註記，依「AI 協作說明」更新 `SKILL.md`。逐條照 README 操作一次，結果與說明相符。
+- [x] 4.1 更新 `README.md` 的儲存、重拍與衝突說明，移除「尚無法儲存」的註記，依「AI 協作說明」更新 `SKILL.md`。逐條照 README 操作一次，結果與說明相符。
 
 ## 5. 整合
 
-- [ ] 5.1 執行 `npm test` 與 `npx openspec validate add-studio-save-controls --strict`，結束狀態皆為 0。
-- [ ] 5.2 手動操作一次衝突與切換流程，依「人工檢視紀錄」填寫 `out/studio-review.md`，不提交本機產物。
+- [x] 5.1 執行 `npm test` 與 `npx openspec validate add-studio-save-controls --strict`，結束狀態皆為 0。
+- [x] 5.2 手動操作一次衝突與切換流程，依「人工檢視紀錄」填寫 `out/studio-review.md`，不提交本機產物。
