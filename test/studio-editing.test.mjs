@@ -128,6 +128,12 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
   writeVrm0(v1, v0);
   const limitsFile = join(dir, 'limits.json');
   writeFileSync(limitsFile, JSON.stringify({ rightUpperArm: { z: [-30, 30] } }));
+  const elbowLimits = join(dir, 'elbow-limits.json');
+  // All three axes bounded, so neither representation of the solved elbow fits and it is clamped.
+  writeFileSync(
+    elbowLimits,
+    JSON.stringify({ leftLowerArm: { x: [-95, 95], y: [-100, 5], z: [-150, 150] } }),
+  );
 
   // CLI reports for the clamped drag, one per side the drag may end on.
   const env = { ...process.env, ANIME_POSE_STUDIO_DIR: join(dir, 'reference-runs') };
@@ -185,8 +191,9 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
   };
   const stage = page.locator('#stage');
   const canvas = page.getByTestId('viewport-canvas');
-  const frames = () =>
-    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // Helpers take the page as `on`, so the touch test can use its own page.
+  const frames = (on = page) =>
+    on.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   /** Waits until the 3D view shows `version`, on the model with `key` when given. */
   const posed = (version, key, timeout = 20000) =>
     page.waitForFunction(
@@ -201,10 +208,10 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
       [version, key],
       { timeout },
     );
-  const markers = async () => {
-    await frames();
-    const box = await canvas.boundingBox();
-    const list = await page.evaluate(() =>
+  const markers = async (on = page) => {
+    await frames(on);
+    const box = await on.getByTestId('viewport-canvas').boundingBox();
+    const list = await on.evaluate(() =>
       [...document.querySelectorAll('#stage circle')].map((c) => ({
         name: c.dataset.joint,
         world: c.dataset.world.split(' ').map(Number),
@@ -220,8 +227,8 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     for (const name of Object.keys(before))
       if (!moving(name)) assert.ok(gap(before[name], after[name]) <= tolerance, `${name} moved`);
   }
-  const edits = () =>
-    page.$$eval('[data-testid="edits"] li', (items) =>
+  const edits = (on = page) =>
+    on.$$eval('[data-testid="edits"] li', (items) =>
       items
         .map((li) => li.dataset.bone ?? (li.dataset.target ? 'release:' + li.dataset.target : ''))
         .filter(Boolean),
@@ -238,19 +245,20 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
       .pop()
       .match(/-?\d+\.\d+/g)
       .map(Number);
-  const selected = () => page.getByTestId('joint-select').inputValue();
+  const selected = (on = page) => on.getByTestId('joint-select').inputValue();
   const version = () => stage.getAttribute('data-pose-version');
 
   /**
    * Finds a point on a ring of the rotation control in a screenshot: the pixel of `color` farthest
    * from the other rings, so the press can only hit that ring.
    */
-  async function ring(color) {
-    const box = await canvas.boundingBox();
+  async function ring(color, on = page) {
+    const view = on.getByTestId('viewport-canvas');
+    const box = await view.boundingBox();
     // Hovered rings turn yellow; move off the control first.
-    await page.mouse.move(box.x + 3, box.y + 3);
-    await frames();
-    const image = PNG.sync.read(await canvas.screenshot());
+    await on.mouse.move(box.x + 3, box.y + 3);
+    await frames(on);
+    const image = PNG.sync.read(await view.screenshot());
     const kinds = { red: [], green: [], blue: [] };
     for (let y = 0; y < image.height; y++)
       for (let x = 0; x < image.width; x++) {
@@ -441,6 +449,29 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await page.getByTestId('discard').click();
   });
 
+  await t.test('a bent elbow keeps its branch; limits warn without --clamp', async () => {
+    current = write({ ...base, bones: { ...base.bones, leftLowerArm: [0, -120, -4], head: [0, 0, 0] } });
+    await posed(current);
+    await clickJoint('leftLowerArm');
+    assert.deepEqual(await angles(), [0, -120, -4]);
+    await rotate('green', 1, 10);
+    const elbow = await editValue('leftLowerArm');
+    // The other representation of this rotation has Y near -60.
+    assert.ok(Math.abs(elbow[1] + 120) < 20, `${elbow}`);
+    assert.equal(await page.getByTestId('warnings').isHidden(), true);
+
+    await clickJoint('head');
+    await rotate('green', 1, 100);
+    const head = await angles();
+    assert.ok(Math.abs(head[1]) > 85, `${head}`);
+    assert.deepEqual(await editValue('head'), head);
+    const warning = await page.getByTestId('warnings').textContent();
+    assert.match(warning, /head/);
+    assert.match(warning, /Y 軸/);
+    assert.doesNotMatch(warning, /已截斷/);
+    await page.getByTestId('discard').click();
+  });
+
   await t.test('with --clamp the angles, the edits and the view use clamped values', async () => {
     current = write(base);
     await record(live, v1, { clamp: true, limitsFile });
@@ -473,12 +504,34 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await page.getByTestId('discard').click();
   });
 
+  await t.test(
+    'with --clamp an IK limb starts from the clamped view and keeps the warning',
+    async () => {
+      current = write(bent);
+      const run = await record(live, v1, { clamp: true, limitsFile: elbowLimits });
+      await page.locator(`[data-testid="run"][data-run="${run.id}"]`).waitFor({ timeout: 5000 });
+      await posed(current);
+      await clickJoint('leftUpperArm');
+      const before = await markers();
+      const to = await grab(await ring('green'), 1);
+      unchanged(before, await markers(), () => false, 0.001);
+      const end = to(15);
+      await page.mouse.move(end.x, end.y, { steps: 4 });
+      await page.mouse.up();
+      assert.deepEqual(await edits(), ['leftUpperArm', 'leftLowerArm', 'release:leftWrist']);
+      // The solved elbow bends past the -100 limit, so the edit holds the clamped value.
+      assert.equal((await editValue('leftLowerArm'))[1], -100);
+      await page.getByTestId('joint-select').selectOption('leftLowerArm');
+      const warning = await page.getByTestId('warnings').textContent();
+      assert.match(warning, /leftLowerArm/);
+      assert.match(warning, /已截斷/);
+      await page.getByTestId('discard').click();
+    },
+  );
+
+  // The page title follows every state, even during a drag, which holds the text above the view.
   const poseId = (id) =>
-    page.waitForFunction(
-      (id) => document.querySelector('[data-testid="pose-id"]').textContent === id,
-      id,
-      { timeout: 5000 },
-    );
+    page.waitForFunction((id) => document.title.startsWith(id + ' ·'), id, { timeout: 5000 });
   const pending = page.getByTestId('pending');
 
   await t.test('without edits an AI update applies at once', async () => {
@@ -534,12 +587,14 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await poseId('edit-renamed');
     await page.waitForTimeout(300);
     assert.equal(await version(), old);
-    // Notices above the view wait too, so the canvas does not move under the pointer.
+    // Text and notices above the view wait too, so the canvas does not move under the pointer.
     assert.equal(await stale.isHidden(), true);
+    assert.equal(await page.getByTestId('pose-id').textContent(), 'edit-pose');
     assert.deepEqual(await canvas.boundingBox(), box);
     await page.mouse.up();
     assert.equal(await version(), current);
     assert.equal(await stale.isVisible(), true);
+    assert.equal(await page.getByTestId('pose-id').textContent(), 'edit-renamed');
 
     // Moved: the drag becomes an edit, so the update waits behind it.
     const to = await grab(await ring('red'), 0);
@@ -558,6 +613,99 @@ test('joints rotate in the 3D view without touching the pose file', async (t) =>
     await page.getByTestId('discard').click();
     assert.equal(await version(), current);
     assert.equal(await pending.isHidden(), true);
+  });
+
+  await t.test('a switch to another pose waits behind edits; discard follows it', async () => {
+    await clickJoint('head');
+    await rotate('red', 0, 20);
+    const old = current;
+    const other = join(dir, 'other.json');
+    writeFileSync(other, text({ ...base, id: 'other-pose' }));
+    await record(other, v1);
+    await poseId('other-pose');
+    await pending.waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await version(), old);
+    assert.deepEqual(await edits(), ['head']);
+    await page.getByTestId('discard').click();
+    current = readSource(other).version;
+    assert.equal(await version(), current);
+    assert.equal(await selected(), '');
+    assert.equal(await pending.isHidden(), true);
+  });
+
+  await t.test('touch: a second finger or a cancel never breaks a ring drag', async () => {
+    const touchContext = await backend.browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      hasTouch: true,
+    });
+    t.after(() => touchContext.close());
+    const tab = await touchContext.newPage();
+    tab.on('pageerror', (error) => pageErrors.push(error));
+    const cdp = await touchContext.newCDPSession(tab);
+    const touch = (type, points) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map(([x, y, id]) => ({ x, y, id })),
+      });
+    // Touch moves are aligned to animation frames; wait for them before reading.
+    const tabAngles = async () =>
+      (await frames(tab), await tab.getByTestId('angles').textContent())
+        .split('：')
+        .pop()
+        .match(/-?\d+\.\d+/g)
+        .map(Number);
+    await tab.goto(studio.urls[0]);
+    await tab.waitForFunction(
+      (version) =>
+        document.querySelector('#stage').dataset.poseVersion === version &&
+        document.querySelector('[data-testid="viewport-message"]').hidden,
+      current,
+      { timeout: 20000 },
+    );
+    let shown = await markers(tab);
+    const startBox = await tab.getByTestId('viewport-canvas').boundingBox();
+    await touch('touchStart', [[shown.head.px, shown.head.py, 1]]);
+    await touch('touchEnd', []);
+    await frames(tab);
+    assert.equal(await selected(tab), 'head');
+    const start = await tabAngles();
+    const p = await ring('red', tab);
+    const at = (i) => [p.x + 3 * i, p.y + 5 * i, 1];
+    await touch('touchStart', [at(0)]);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', [at(i)]);
+    const first = await tabAngles();
+    assert.notDeepEqual(first, start);
+    // A second finger lands on an empty spot and lifts while the first keeps dragging.
+    const box = await tab.getByTestId('viewport-canvas').boundingBox();
+    // CDP presses and releases the points that differ from the previous event, one by one.
+    await touch('touchStart', [at(5), [box.x + 40, box.y + box.height - 40, 2]]);
+    await touch('touchMove', [at(5)]);
+    for (let i = 6; i <= 10; i++) await touch('touchMove', [at(i)]);
+    const second = await tabAngles();
+    assert.notDeepEqual(second, first, 'the drag continues after the second finger lifts');
+    await touch('touchEnd', []);
+    await frames(tab);
+    assert.deepEqual(await edits(tab), ['head']);
+    assert.deepEqual(await tabAngles(), second);
+    // The canvas and the camera stayed put during the drag.
+    assert.deepEqual(await tab.getByTestId('viewport-canvas').boundingBox(), startBox);
+    const after = await markers(tab);
+    assert.ok(
+      Math.abs(after.hips.px - shown.hips.px) < 0.5 && Math.abs(after.hips.py - shown.hips.py) < 0.5,
+    );
+
+    // A cancelled touch drops that drag only and leaves the page ready for more.
+    const q = await ring('red', tab);
+    await touch('touchStart', [[q.x, q.y, 3]]);
+    for (let i = 1; i <= 5; i++) await touch('touchMove', [[q.x + 3 * i, q.y + 5 * i, 3]]);
+    assert.notDeepEqual(await tabAngles(), second);
+    await touch('touchCancel', []);
+    await frames(tab);
+    assert.deepEqual(await tabAngles(), second);
+    assert.deepEqual(await edits(tab), ['head']);
+    assert.equal(await tab.getByTestId('undo').isEnabled(), true);
+    await tab.getByTestId('discard').click();
+    await touchContext.close();
   });
 
   await t.test('VRM 0.x: the joint list selects, and the view matches the CLI', async () => {

@@ -35,7 +35,8 @@ export type Viewport = {
    * grounding the posed model again.
    */
   pose(current: Current, edits: Edits, options?: { ground?: number }): Posed;
-  select(bone: Bone | null): void;
+  /** Returns the joint actually selected: null while editing is paused or the bone is missing. */
+  select(bone: Bone | null): Bone | null;
   /**
    * Cancels pending work for states without a current pose. `waiting` tells the first run apart
    * from runs whose pose cannot be shown.
@@ -91,7 +92,7 @@ type Drag = {
   cancelled: boolean;
 };
 // One pointer gesture on the stage; `gizmo` when it started on the rotation control.
-type Gesture = { id: number; x: number; y: number; gizmo: boolean; moved: boolean };
+type Gesture = { id: number; type: string; x: number; y: number; gizmo: boolean; moved: boolean };
 
 const clickSlop = 4; // px a press may move and still count as a click
 const pickRadius = 14; // px around a marker that selects it
@@ -444,7 +445,12 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
     const ended = drag;
     drag = null;
     if (!ended) return;
-    const keep = !ended.cancelled && ended.changed && !sameAngles(ended.temp[ended.bone], ended.initial);
+    // A press that stayed within the click slop is a click, even if jitter turned the bone a little.
+    const keep =
+      !ended.cancelled &&
+      ended.changed &&
+      !!gesture?.moved &&
+      !sameAngles(ended.temp[ended.bone], ended.initial);
     committed = keep;
     let posed: Posed | null = null;
     try {
@@ -493,8 +499,9 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
   // and TransformControls, so a press on the rotation control can switch the camera off first; this
   // also works for touch, where no hover precedes the press.
   function onPointerDown(event: PointerEvent) {
-    // A primary press means no other pointer is down, so an open gesture lost its release.
-    if (event.isPrimary && gesture) {
+    // A primary press means no other pointer of its type is down, so an open gesture of that type
+    // lost its release. Primary is per pointer type: a palm touch must not end a pen drag.
+    if (event.isPrimary && gesture && event.pointerType === gesture.type) {
       if (gesture.gizmo) {
         cancelDrag();
         if (controls) controls.enabled = true;
@@ -504,14 +511,25 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
     }
     pointers.add(event.pointerId);
     if (gesture) {
-      // A second pointer never joins a control drag; during camera gestures it may pinch.
+      // A second pointer never joins a control drag; during camera gestures it may pinch. Either
+      // way the gesture is no longer a click.
+      gesture.moved = true;
       if (gesture.gizmo) event.stopPropagation();
       return;
     }
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, gizmo: false, moved: false };
+    gesture = {
+      id: event.pointerId,
+      type: event.pointerType,
+      x: event.clientX,
+      y: event.clientY,
+      gizmo: false,
+      moved: false,
+    };
     committed = false;
     if (!transform || !controls) return;
-    if (event.button === 0 && transform.object && interactive()) {
+    // Pointers left over from a camera gesture keep it a camera gesture, so OrbitControls always
+    // sees their release.
+    if (event.button === 0 && pointers.size === 1 && transform.object && interactive()) {
       const { x, y, width, height } = pointerOnCanvas(event);
       transform.enabled = true;
       transform.getHelper().updateMatrixWorld(true);
@@ -577,10 +595,19 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
   stage.addEventListener('pointerup', onPointerUpCapture, true);
   stage.addEventListener('pointerup', onPointerUp);
   stage.addEventListener('pointercancel', onPointerCancel, true);
-  // Safety net: losing the capture without a matching release ends the drag without keeping it.
-  renderer?.domElement.addEventListener('lostpointercapture', () => {
+  // A drag on the control owns the wheel and the context menu, so neither scrolls the page nor
+  // opens a menu under the pointer mid-drag.
+  const ownedByDrag = (event: Event) => {
+    if (gesture?.gizmo) event.preventDefault();
+  };
+  stage.addEventListener('wheel', ownedByDrag, { capture: true, passive: false });
+  stage.addEventListener('contextmenu', ownedByDrag, true);
+  // Safety net: losing the capture of the dragging pointer without a matching release ends the drag
+  // without keeping it. Other pointers (a second finger) lose their own implicit capture too.
+  renderer?.domElement.addEventListener('lostpointercapture', (event) => {
+    if (!gesture?.gizmo || event.pointerId !== gesture.id) return;
     if (transform?.dragging) cancelDrag();
-    if (gesture?.gizmo && controls) controls.enabled = true;
+    if (controls) controls.enabled = true;
   });
 
   async function show(current: Current, edits: Edits = {}): Promise<Posed> {
@@ -617,7 +644,10 @@ export function createViewport(container: HTMLElement, handlers: ViewportHandler
   return {
     show,
     pose: (current, edits, options = {}) => apply(current, edits, options.ground),
-    select: (bone) => setSelected(bone),
+    select(bone) {
+      setSelected(bone);
+      return selected;
+    },
     clear(waiting) {
       seq++;
       loading = null;

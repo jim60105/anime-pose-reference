@@ -131,14 +131,14 @@ function render() {
     details.hidden = !current;
     stale.hidden = !current?.sheet || current.version === current.sheet.version;
     errorBox.hidden = !state.error;
+    errorBox.textContent = state.error ?? '';
+    if (current) {
+      poseId.textContent = current.poseId;
+      posePath.textContent = current.path;
+      model.textContent = current.model;
+    }
   }
-  if (current) {
-    poseId.textContent = current.poseId;
-    posePath.textContent = current.path;
-    model.textContent = current.model;
-    document.title = current.poseId + ' · 姿勢工作室';
-  } else document.title = '姿勢工作室';
-  errorBox.textContent = state.error ?? '';
+  document.title = current ? current.poseId + ' · 姿勢工作室' : '姿勢工作室';
 
   const shownId = selected ?? current?.sheet?.runId ?? null;
   const shown = runs.find((run) => run.id === shownId);
@@ -258,9 +258,8 @@ function settle() {
 }
 
 function choose(bone: Bone | null, fromView = false) {
-  joint = bone;
-  jointSelect.value = bone ?? '';
-  if (!fromView) viewport.select(bone);
+  joint = fromView ? bone : viewport.select(bone);
+  jointSelect.value = joint ?? '';
   renderEditor();
 }
 
