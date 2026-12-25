@@ -79,7 +79,7 @@ done
 ```js
 const poses = list();
 assert.deepEqual(
-  poses.map(({ id }) => id).filter((id) => !id.startsWith('vroid-')),
+  poses.map(({ id }) => id).filter((id) => !id.startsWith('vroid-')).sort(),
   ['hands-on-hips', 'look-back', 'seated', 'standing-neutral', 'wave-casual'],
 );
 for (const { id } of poses) {
@@ -95,7 +95,7 @@ for (const { id } of poses) {
 
 `readSource` 與 `locatePose` 已由該檔匯入。後兩行（Schema 比對與 `$schema` 檢查）保持不變。
 
-- 第一個斷言依 `readdirSync` 的順序列出五份手工姿勢，刪除或改名手工姿勢仍會失敗；`vroid-` 姿勢的數量不固定，使用者審查後刪除部分姿勢也不必改測試。
+- 第一個斷言排序後列出五份手工姿勢，刪除或改名手工姿勢仍會失敗；`vroid-` 姿勢的數量不固定，使用者審查後刪除部分姿勢也不必改測試。
 - 理由：總數斷言會隨匯入資料變動，不屬於行為；匯入姿勢的價值在於不依賴其他檔案，所以檢查的是獨立性。手工姿勢仍維持零警告。
 - 替代方案：截斷後收錄以通過原測試（偏移過大，見 Context），或只收錄 4 份沒有警告的姿勢（不符合使用者想收錄姿勢集的目標）。兩者列為使用者可推翻的決定。
 
