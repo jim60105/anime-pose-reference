@@ -21,7 +21,7 @@
 
 ## 4. 人工審查
 
-- [ ] 4.1 依 D6 渲染五種手勢的右手並建立 `openspec/changes/fix-mannequin-thumb-and-hand-presets/review.md`。驗證：`review.md` 列出的十個圖片路徑都存在，D5 若有重新計算的常數也已列出；結論由使用者填寫。
+- [x] 4.1 依 D6 渲染五種手勢的右手並建立 `openspec/changes/fix-mannequin-thumb-and-hand-presets/review.md`。驗證：`review.md` 列出的十個圖片路徑都存在，D5 若有重新計算的常數也已列出；結論由使用者填寫。
 
 ## Workflow follow-up
 
