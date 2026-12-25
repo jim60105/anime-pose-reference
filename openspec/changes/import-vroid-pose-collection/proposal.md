@@ -3,8 +3,9 @@
 ## Batch:
 
 - depends-on: add-vroidpose-import
-- 須在 `add-vroidpose-import` 歸檔、`node dist/cli.js import` 可用之後才實作。
-- 衝突：無。本變更只修改 `poses/`、`previews/`、`test/pose.test.mjs`、`docs/pose/library.md`、`docs/license.md` 與 `AGENTS.md`，`add-vroidpose-import` 不修改這些檔案。
+- depends-on: fix-mannequin-thumb-and-hand-presets（經由 `add-vroidpose-import` 間接依賴）
+- 實作順序：`fix-mannequin-thumb-and-hand-presets` → `add-vroidpose-import` → 本變更。須在前兩者都歸檔、`node dist/cli.js import` 可用之後才實作，52 張預覽圖才會以修正後的人偶拇指與手勢角度產生一次。
+- 衝突：本變更修改 `poses/`、`previews/vroid-*.png`、`test/pose.test.mjs` 的 `library, generated schema and versions` 測試、`docs/pose/library.md`、`docs/license.md` 與 `AGENTS.md` 的預覽圖檢查行。`fix-mannequin-thumb-and-hand-presets` 修改同一檔案中的另一個測試與五張手工預覽圖；`add-vroidpose-import` 修改 `AGENTS.md` 的程式架構清單。三者依序實作，不會修改同一段內容。
 
 ## Why
 

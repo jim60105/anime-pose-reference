@@ -21,7 +21,7 @@
 
 - 不修改 `src/`、`scripts/`、預設角度限制、JSON Schema 或 `openspec/specs/`。
 - 不截斷角度，不調整個別姿勢的相機，不新增子資料夾或分類欄位。
-- 不提交原始 `.vroidpose`，不重新提交五份手工姿勢的預覽圖。
+- 不提交原始 `.vroidpose`，不重新提交五份手工姿勢的預覽圖（它們已在 `fix-mannequin-thumb-and-hand-presets` 中以新的人偶與手勢重新產生）。
 
 ## Decisions
 
