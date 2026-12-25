@@ -191,29 +191,100 @@ export function mirror(p: Pose): Pose {
     handPreset: { left: p.handPreset?.right, right: p.handPreset?.left },
   };
 }
+const presetAngles: Record<z.infer<typeof preset>, Record<string, Vec>> = {
+  relaxed: {
+    ThumbMetacarpal: [0, 10, 0],
+    ThumbProximal: [0, 15, 0],
+    ThumbDistal: [0, 10, 0],
+    IndexProximal: [0, -3, -8],
+    IndexIntermediate: [0, 0, -10],
+    IndexDistal: [0, 0, -6],
+    MiddleProximal: [0, 0, -14],
+    MiddleIntermediate: [0, 0, -20],
+    MiddleDistal: [0, 0, -10],
+    RingProximal: [0, 4, -30],
+    RingIntermediate: [0, 0, -40],
+    RingDistal: [0, 0, -22],
+    LittleProximal: [0, 8, -42],
+    LittleIntermediate: [0, 0, -50],
+    LittleDistal: [0, 0, -28],
+  },
+  open: {
+    ThumbMetacarpal: [0, 8, 0],
+    ThumbProximal: [0, 0, 0],
+    ThumbDistal: [0, 0, 0],
+    IndexProximal: [0, -7, -3],
+    IndexIntermediate: [0, 0, -2],
+    IndexDistal: [0, 0, -1],
+    MiddleProximal: [0, -2, -3],
+    MiddleIntermediate: [0, 0, -2],
+    MiddleDistal: [0, 0, -1],
+    RingProximal: [0, 4, -3],
+    RingIntermediate: [0, 0, -2],
+    RingDistal: [0, 0, -1],
+    LittleProximal: [0, 10, -3],
+    LittleIntermediate: [0, 0, -2],
+    LittleDistal: [0, 0, -1],
+  },
+  fist: {
+    ThumbMetacarpal: [30, 20, -30],
+    ThumbProximal: [0, 40, 0],
+    ThumbDistal: [0, 30, 0],
+    IndexProximal: [0, 0, -78],
+    IndexIntermediate: [0, 0, -92],
+    IndexDistal: [0, 0, -62],
+    MiddleProximal: [0, 0, -78],
+    MiddleIntermediate: [0, 0, -92],
+    MiddleDistal: [0, 0, -62],
+    RingProximal: [0, 0, -78],
+    RingIntermediate: [0, 0, -92],
+    RingDistal: [0, 0, -62],
+    LittleProximal: [0, 0, -78],
+    LittleIntermediate: [0, 0, -92],
+    LittleDistal: [0, 0, -62],
+  },
+  peace: {
+    ThumbMetacarpal: [20, 30, -40],
+    ThumbProximal: [0, 50, 0],
+    ThumbDistal: [0, 30, 0],
+    IndexProximal: [0, -13, 0],
+    IndexIntermediate: [0, 0, 0],
+    IndexDistal: [0, 0, 0],
+    MiddleProximal: [0, 11, 0],
+    MiddleIntermediate: [0, 0, 0],
+    MiddleDistal: [0, 0, 0],
+    RingProximal: [0, 0, -78],
+    RingIntermediate: [0, 0, -92],
+    RingDistal: [0, 0, -62],
+    LittleProximal: [0, 0, -78],
+    LittleIntermediate: [0, 0, -92],
+    LittleDistal: [0, 0, -62],
+  },
+  point: {
+    ThumbMetacarpal: [30, 20, -30],
+    ThumbProximal: [0, 40, 0],
+    ThumbDistal: [0, 30, 0],
+    IndexProximal: [0, -2, 0],
+    IndexIntermediate: [0, 0, 0],
+    IndexDistal: [0, 0, 0],
+    MiddleProximal: [0, 0, -78],
+    MiddleIntermediate: [0, 0, -92],
+    MiddleDistal: [0, 0, -62],
+    RingProximal: [0, 0, -78],
+    RingIntermediate: [0, 0, -92],
+    RingDistal: [0, 0, -62],
+    LittleProximal: [0, 0, -78],
+    LittleIntermediate: [0, 0, -92],
+    LittleDistal: [0, 0, -62],
+  },
+};
 export function expand(p: Pose) {
   const result: Pose['bones'] = {};
   for (const side of ['left', 'right'] as const) {
     const style = p.handPreset?.[side];
     if (!style) continue;
-    const sign = side === 'left' ? 1 : -1;
-    for (const [i, finger] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()) {
-      const straight =
-        style === 'open' ||
-        (style === 'point' && i === 1) ||
-        (style === 'peace' && (i === 1 || i === 2));
-      const curl = straight ? [0, 0, 0] : style === 'relaxed' ? [12, 18, 9] : [68, 86, 60];
-      const joints =
-        i === 0 ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
-      joints.forEach((joint, j) => {
-        const spread = j === 0 ? (style === 'peace' && i === 2 ? 12 : [-28, -10, -2, 6, 14][i]) : 0;
-        result[(side + finger + joint) as Bone] = [
-          0,
-          sign * (spread + (i === 0 ? curl[j] * 0.55 : 0)),
-          -sign * curl[j] * (i === 0 ? 0.45 : 1),
-        ];
-      });
-    }
+    for (const [joint, [x, y, z]] of Object.entries(presetAngles[style]))
+      result[(side + joint) as Bone] = side === 'left' ? [x, y, z] : [x, -y || 0, -z || 0];
   }
   return { ...result, ...p.bones };
 }

@@ -47,9 +47,12 @@ function add(id: number, g: BufferGeometry, c: number) {
     data.normals.push(...new Vector3().fromBufferAttribute(g.attributes.normal, i).toArray());
   }
 }
-function oval(id: number, offset: Vec, radii: Vec, c = 0) {
+function oval(id: number, offset: Vec, radii: Vec, c = 0, yaw = 0) {
   const n = radii[0] < 0.03 ? 12 : 28;
-  add(id, new SphereGeometry(1, n, n / 2 + 2).scale(...radii).translate(...offset), c);
+  const geometry = new SphereGeometry(1, n, n / 2 + 2).scale(...radii);
+  // Rotating by zero would still touch every vertex, so other parts keep their exact bytes.
+  if (yaw) geometry.rotateY(yaw);
+  add(id, geometry.translate(...offset), c);
 }
 function shell(id: number, profile: number[][], zScale = 1, c = 0) {
   add(
@@ -224,18 +227,30 @@ for (const [side, s] of [
   oval(elbow, [0.195 * s, 0, 0], [0.021, 0.025, 0.027], 2);
   oval(wrist, [0.003 * s, 0, 0], [0.022, 0.02, 0.022], 1);
   oval(wrist, [s * 0.034, 0, 0], [0.042, 0.015, 0.032]);
+  const THUMB_DROP = -0.016; // thumb chain sits on the palm side, below the finger roots
+  // Thenar pad: bridges the palm and the lowered thumb root.
+  oval(wrist, [s * 0.026, THUMB_DROP * 0.6, 0.02], [0.024, 0.011, 0.014]);
   for (const [i, name] of ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].entries()) {
+    // VRM 1.0 T-pose: the thumb points halfway between the outward X axis and +Z.
+    const [dx, dz] = i === 0 ? [Math.SQRT1_2, Math.SQRT1_2] : [1, 0];
     let x = i === 0 ? 0.024 : 0.062;
-    const z = [0.031, 0.023, 0.0075, -0.0085, -0.023][i];
+    let z = [0.031, 0.023, 0.0075, -0.0085, -0.023][i];
     let parent = wrist;
     for (const [j, seg] of (i === 0
       ? ['Metacarpal', 'Proximal', 'Distal']
       : ['Proximal', 'Intermediate', 'Distal']
     ).entries()) {
       const len = [0.027, 0.02, 0.016][j] * [0.88, 1, 1.09, 1, 0.83][i];
-      parent = bone(side + name + seg, parent, s * (0.57 + x), 1.25, z);
-      oval(parent, [s * len * 0.5, 0, 0], [len * 0.64, 0.007, 0.007]);
-      x += len;
+      parent = bone(side + name + seg, parent, s * (0.57 + x), i === 0 ? 1.25 + THUMB_DROP : 1.25, z);
+      oval(
+        parent,
+        [s * len * 0.5 * dx, 0, len * 0.5 * dz],
+        [len * 0.64, 0.007, 0.007],
+        0,
+        i === 0 ? (-s * Math.PI) / 4 : 0,
+      );
+      x += len * dx;
+      z += len * dz;
     }
   }
 }

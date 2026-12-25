@@ -73,3 +73,18 @@ test('upperChest rotates the head and arms independently of the chest', async (t
   for (const name of ['head', 'leftHand', 'rightHand']) assert.ok(moved(name) > 0.01, name);
   for (const name of ['hips', 'chest', 'leftFoot', 'rightFoot']) assert.ok(moved(name) < 1e-6, name);
 });
+
+test('thumbs follow the VRM 1.0 T-pose', () => {
+  const gltf = gltfJson(readFileSync(fileURLToPath(new URL('../models/studio.vrm', import.meta.url))));
+  const { humanBones } = gltf.extensions.VRMC_vrm.humanoid;
+  for (const [side, s] of [
+    ['left', 1],
+    ['right', -1],
+  ])
+    for (const part of ['Proximal', 'Distal']) {
+      const name = side + 'Thumb' + part;
+      const offset = new Vector3(...gltf.nodes[humanBones[name].node].translation);
+      const degrees = (offset.angleTo(new Vector3(s, 0, 1)) * 180) / Math.PI;
+      assert.ok(degrees < 1, `${name} is ${degrees} degrees off`);
+    }
+});
