@@ -1,13 +1,9 @@
 import { Euler, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import { chains } from './chains.js';
 import type { Bone, Pose, Vec } from './pose.js';
 
+export { chains };
 const eps = 1e-8;
-export const chains = {
-  leftWrist: ['leftUpperArm', 'leftLowerArm', 'leftHand'],
-  rightWrist: ['rightUpperArm', 'rightLowerArm', 'rightHand'],
-  leftAnkle: ['leftUpperLeg', 'leftLowerLeg', 'leftFoot'],
-  rightAnkle: ['rightUpperLeg', 'rightLowerLeg', 'rightFoot'],
-} as const;
 type Key = keyof typeof chains;
 const position = (node: Object3D) => node.getWorldPosition(new Vector3());
 const rotation = (node: Object3D) => node.getWorldQuaternion(new Quaternion());

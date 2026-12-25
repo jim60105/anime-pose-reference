@@ -1,18 +1,11 @@
 // Applies manual bone edits to a pose document. Bundled into the web page as well, so it may only
 // import types from pose.ts, which depends on node:fs.
-import { chains, nearestAngles } from './ik.js';
+import { releasedTargets, type TargetKey } from './chains.js';
+import { nearestAngles } from './ik.js';
 import { checkAngles } from './limits.js';
 import type { Bone, Limits, Pose, Vec } from './pose.js';
 
-export type TargetKey = keyof typeof chains;
-
-/** IK targets that exist and whose upper or middle chain bone is edited; the end bone does not count. */
-export function releasedTargets(targets: Pose['ikTargets'], bones: Pose['bones']): TargetKey[] {
-  if (!targets) return [];
-  return (Object.keys(chains) as TargetKey[]).filter(
-    (key) => targets[key] && chains[key].slice(0, 2).some((name) => bones[name] !== undefined),
-  );
-}
+export { releasedTargets, type TargetKey };
 
 /**
  * Returns a copy of `raw` with `bones` merged in. Every other key keeps its value and position.

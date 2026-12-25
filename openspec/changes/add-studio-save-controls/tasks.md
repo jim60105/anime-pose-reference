@@ -2,7 +2,7 @@
 
 ## 1. 更新判斷
 
-- [ ] 1.1 在 `src/studio/state.ts` 新增 `classify` 與 `overlaps`。新增 `test/studio-save-controls.test.mjs`，測試 `classify` 的每條規則與判斷順序，以及 `overlaps` 對一般骨骼、手勢預設變更與新增 IK 目標的結果。執行 `npm run build && node --test test/studio-save-controls.test.mjs`，全部通過。
+- [x] 1.1 在 `src/studio/state.ts` 新增 `classify` 與 `overlaps`。新增 `test/studio-save-controls.test.mjs`，測試 `classify` 的每條規則與判斷順序，以及 `overlaps` 對一般骨骼、手勢預設變更與新增 IK 目標的結果。執行 `npm run build && node --test test/studio-save-controls.test.mjs`，全部通過。
 
 ## 2. 儲存與重拍
 
