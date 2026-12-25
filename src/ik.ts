@@ -31,10 +31,10 @@ export function solveTwoBone(
   const upper = B.clone().sub(A);
   const a = upper.length(),
     b = C.distanceTo(B);
-  if (a <= eps || b <= eps) throw Error(`${key}: ${chains[key][a <= eps ? 0 : 1]} 骨段過短`);
+  if (a <= eps || b <= eps) throw Error(`${key}：${chains[key][a <= eps ? 0 : 1]} 骨段過短`);
   const u = target.clone().sub(A);
   const d = magnitude(u);
-  if (!Number.isFinite(d)) throw Error(`${key}: 目標距離超出數值範圍`);
+  if (!Number.isFinite(d)) throw Error(`${key}：目標距離超出數值範圍`);
   const r = MathUtils.clamp(d, Math.abs(a - b), a + b);
   if (d <= eps) {
     u.copy(C).sub(A);
@@ -184,7 +184,7 @@ export function applyIK(
     if (!t) continue;
     function requireNode(name: Bone) {
       const node = lookup(name);
-      if (!node) throw Error(`${key}: 缺少 ${name}`);
+      if (!node) throw Error(`${key}：缺少 ${name}`);
       return node;
     }
     const reference = requireNode(t.relativeTo);
@@ -226,10 +226,10 @@ export function diagnostics(
     measurements.map(({ key, target, lengthsM, reachable }) => {
       const tip = chains[key][2];
       const actualM = joints[tip];
-      if (!actualM) throw Error(`${key}: 缺少 ${tip}`);
+      if (!actualM) throw Error(`${key}：缺少 ${tip}`);
       const targetM = [target.x, target.y + shift, target.z];
       const errorM = magnitude(new Vector3(...actualM).sub(new Vector3(...targetM)));
-      if (!Number.isFinite(errorM)) throw Error(`${key}: 誤差超出數值範圍`);
+      if (!Number.isFinite(errorM)) throw Error(`${key}：誤差超出數值範圍`);
       return [key, { lengthsM, reachable, targetM, actualM, errorM }];
     }),
   );

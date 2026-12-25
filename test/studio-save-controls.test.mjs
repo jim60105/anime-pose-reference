@@ -419,7 +419,7 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     const head = await editHead();
     await page.getByTestId('reshoot').click();
     assert.equal((await result(['reshot'])).kind, 'reshot');
-    assert.equal(await reshootTag.textContent(), '你重拍，尚未儲存');
+    assert.equal(await reshootTag.textContent(), '手動重拍，尚未儲存');
     assert.equal(await reshootTag.getAttribute('data-state'), 'fresh');
     assert.equal(await page.locator('#history-tag').isHidden(), true);
     assert.match(await page.locator('#shot-image').getAttribute('src'), /^blob:/);
@@ -429,7 +429,7 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
 
     await rotate('red', 0, 15);
     assert.equal(await reshootTag.getAttribute('data-state'), 'stale');
-    assert.equal(await reshootTag.textContent(), '你重拍，已過期');
+    assert.equal(await reshootTag.textContent(), '手動重拍，已過期');
     // Undo returns to the very edits that were shot.
     await page.getByTestId('undo').click();
     assert.equal(await reshootTag.getAttribute('data-state'), 'fresh');
@@ -513,7 +513,7 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     assert.deepEqual(await edits(), ['head']);
     await saveButton.click();
     reply = await result(['preview-error']);
-    assert.match(reply.text, /已儲存，重拍失敗/);
+    assert.match(reply.text, /已儲存，但重拍失敗/);
     assert.deepEqual(fileBones(fileA).head, head);
     assert.deepEqual(await edits(), []);
     control.fail = false;
@@ -562,7 +562,7 @@ test('the page saves, re-shoots and resolves AI updates without losing edits', a
     assert.equal(await saveButton.isDisabled(), true, 'a conflict is answered first');
     await page.getByTestId('conflict-keep').click();
     const kept = await result(['kept']);
-    assert.match(kept.text, /雙方都改過：頭部（head）/);
+    assert.match(kept.text, /雙方都改過頭部（head）/);
     assert.equal(await conflict.isHidden(), true);
     await posed(current);
     assert.deepEqual(await edits(), ['head']);

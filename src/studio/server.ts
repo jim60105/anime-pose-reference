@@ -103,7 +103,7 @@ const publicRun = ({ id, createdAt, source, mode, poseId, image }: RunRecord): P
 function describe(error: unknown): string {
   const text =
     error instanceof z.ZodError
-      ? error.issues.map((issue) => (issue.path.join('.') || '(root)') + ': ' + issue.message).join('\n')
+      ? error.issues.map((issue) => (issue.path.join('.') || '(root)') + '：' + issue.message).join('\n')
       : error instanceof Error
         ? error.message
         : String(error);

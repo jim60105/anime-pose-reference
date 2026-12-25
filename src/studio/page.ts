@@ -85,7 +85,7 @@ const toolButtons = [...document.querySelectorAll<HTMLButtonElement>('button[dat
 if (new URLSearchParams(location.search).has('token'))
   history.replaceState(null, '', location.pathname + location.hash);
 
-const sources: Record<PublicRun['source'], string> = { cli: 'AI 拍攝', studio: '你重拍' };
+const sources: Record<PublicRun['source'], string> = { cli: 'AI 拍攝', studio: '手動重拍' };
 const modes: Record<PublicRun['mode'], string> = { preview: '四視圖', render: '彩圖' };
 const time = new Intl.DateTimeFormat('zh-TW', {
   dateStyle: 'short',
@@ -200,19 +200,21 @@ function renderShot() {
     !!own && (own.edits !== edits || own.version !== shown?.version || own.modelKey !== shown?.modelKey);
   reshootTag.hidden = !own;
   reshootTag.dataset.state = own ? (outdated ? 'stale' : 'fresh') : '';
-  reshootTag.textContent = outdated ? '你重拍，已過期' : '你重拍，尚未儲存';
+  reshootTag.textContent = outdated ? '手動重拍，已過期' : '手動重拍，尚未儲存';
   if (own) {
     const key = 'reshoot:' + own.url;
     if (shot.dataset.run !== key) {
       shot.dataset.run = key;
       shot.src = own.url;
     }
-    shot.alt = '你重拍的四視圖，尚未儲存';
+    shot.alt = '手動重拍的四視圖，尚未儲存';
     shot.hidden = false;
     shotEmpty.hidden = true;
     zoomButton.disabled = false;
-    zoomButton.setAttribute('aria-label', '放大圖片：你重拍的四視圖');
-    caption.textContent = outdated ? '之後又有調整，圖片已不是目前的姿勢' : '目前的調整，尚未寫入姿勢檔';
+    zoomButton.setAttribute('aria-label', '放大圖片：手動重拍的四視圖');
+    caption.textContent = outdated
+      ? '重拍後又有調整，這張圖片與目前姿勢不同'
+      : '目前的調整尚未寫入姿勢檔';
     historyTag.hidden = latestButton.hidden = true;
     return;
   }
@@ -426,7 +428,7 @@ function renderEditor() {
   anglesBox.textContent =
     joint && info
       ? `${boneLabel(joint)}：${formatAngles(info.angles)}`
-      : '點選 3D 畫面中的圓點，或從清單選取關節。移動工具可直接拖曳手腕與腳踝，其他關節拖曳彩色圓環旋轉。';
+      : '點選 3D 畫面中的圓點，或從清單選取關節。使用移動工具時，可直接拖曳手腕與腳踝；要調整其他關節，請拖曳彩色圓環旋轉。';
   // A drag of a wrist or ankle edits the two bones above it, so their warnings are listed too.
   const limb = joint ? limbOf[joint] : undefined;
   const warnings = [
@@ -442,8 +444,9 @@ function renderEditor() {
       item.dataset.bone = w.bone;
       item.dataset.axis = w.axis;
       const [lo, hi] = w.bounds;
+      const label = boneLabel(w.bone);
       item.textContent =
-        `${boneLabel(w.bone)} 的 ${w.axis.toUpperCase()} 軸為 ${degrees(w.value)}，` +
+        `${label}${/[A-Za-z0-9]$/.test(label) ? ' ' : ''}的 ${w.axis.toUpperCase()} 軸為 ${degrees(w.value)}，` +
         `超出允許範圍 ${degrees(lo)} 至 ${degrees(hi)}` +
         (w.clamped ? '，已截斷為邊界值' : '');
       return item;
@@ -480,13 +483,13 @@ function renderPrompt() {
   if (prompt.kind === 'conflict')
     conflictText.textContent =
       (target.version !== shown.version
-        ? 'AI 已改寫這份姿勢檔，你還有未儲存的調整。'
-        : 'AI 以不同的模型、角度限制或截斷設定重新出圖，你還有未儲存的調整。') +
-      '「載入 AI 版本」會放棄你的調整；「保留我的調整」以你調整過的骨骼為準，其餘採用 AI 的版本。';
+        ? 'AI 已改寫這份姿勢檔，但你還有未儲存的調整。'
+        : 'AI 已改用不同的模型、角度限制或截斷設定重新出圖，但你還有未儲存的調整。') +
+      '按「載入 AI 版本」會放棄你的調整；按「保留我的調整」則以你調整過的骨骼為準，其餘骨骼採用 AI 的版本。';
   else
     switchText.textContent =
-      `AI 已改用另一份姿勢：${target.poseId}（${target.path}）。` +
-      `3D 畫面仍是你調整中的 ${shown.poseId}，可以先儲存到原檔再切換。`;
+      `AI 已改用另一份姿勢 ${target.poseId}（${target.path}）。` +
+      `3D 畫面仍顯示你調整中的 ${shown.poseId}，你可以先儲存到原檔再切換。`;
 }
 
 type NoticeKind =
@@ -596,11 +599,12 @@ keepButton.addEventListener('click', () => {
   }
   shown = target;
   pendingConflict = null;
+  const joined = both.map(boneLabel).join('、');
   setNotice(
     'kept',
     '已保留你的調整，其餘骨骼採用 AI 的版本。' +
       (both.length
-        ? `雙方都改過：${both.map(boneLabel).join('、')}，目前採用你的角度，儲存前請確認。`
+        ? `雙方都改過${/^[A-Za-z0-9]/.test(joined) ? ' ' : ''}${joined}，目前先採用你的角度，請在儲存前確認。`
         : '沒有雙方都改過的骨骼。') +
       (changed.length ? '\n新的角度限制截斷了下列調整：\n' + changed.join('\n') : ''),
   );
@@ -660,11 +664,11 @@ async function send(kind: 'save' | 'preview') {
       if (kind === 'save')
         setNotice(
           'save-error',
-          '儲存結果不明：無法連到伺服器，或沒有收到回應，檔案可能已經寫入。調整仍保留在畫面上，' +
-            '恢復連線後可再按儲存；若檔案已寫入，網頁會改以衝突提示讓你選擇。' +
-            '內建姿勢若已另存新檔，會改以切換提示列出新檔，這時再按儲存會再建立一份新檔。',
+          '儲存結果不明：無法連到伺服器或沒有收到回應，但檔案可能已經寫入。調整仍保留在畫面上，' +
+            '恢復連線後可再按「儲存」；若檔案已寫入，網頁會改以衝突提示讓你選擇。' +
+            '若內建姿勢已另存新檔，網頁會改以切換提示列出新檔；這時再按「儲存」會再建立一份新檔。',
         );
-      else setNotice('reshoot-error', '重拍失敗：無法連到伺服器，或沒有收到回應。調整仍保留。');
+      else setNotice('reshoot-error', '重拍失敗：無法連到伺服器或沒有收到回應。調整仍保留在畫面上。');
       return;
     }
     if (response.ok && kind === 'save') saved(base, body as SaveReply);
@@ -689,8 +693,8 @@ function saved(base: Current, reply: SaveReply) {
   setNotice(
     reply.previewError ? 'preview-error' : 'saved',
     // The server names the failed step: 重拍失敗 or 執行紀錄寫入失敗.
-    (reply.previewError ? `已儲存，${reply.previewError}` : '已儲存，四視圖已重拍。') +
-      (moved ? '\n內建姿勢不會被覆寫，調整已另存為新檔，之後的儲存都會寫入這份新檔：' : ''),
+    (reply.previewError ? `已儲存，但${reply.previewError}` : '已儲存，並重拍四視圖。') +
+      (moved ? '\n內建姿勢不會被覆寫，因此調整已另存為新檔，之後的儲存都會寫入這份新檔：' : ''),
     moved ? reply.path : null,
   );
   render();
@@ -706,7 +710,7 @@ function reshot(base: Current, edits: Edits, image: Blob) {
     modelKey: base.modelKey,
   };
   selected = null; // the new sheet replaces a record picked from the history
-  setNotice('reshot', '已依目前的調整重拍，右側的四視圖尚未寫入姿勢檔。');
+  setNotice('reshot', '已依目前的調整重拍，但這些調整尚未寫入姿勢檔。');
   render();
 }
 
@@ -740,19 +744,19 @@ function failed(kind: 'save' | 'preview', base: Current, status: number, body: u
   } else if (status === 401)
     setNotice(
       level,
-      `${prefix}：需要重新授權，伺服器可能已重新啟動。請在新分頁開啟終端機顯示的新網址，授權後再按${verb}。調整仍保留。`,
+      `${prefix}：伺服器可能已重新啟動，需要重新授權。請在新分頁開啟終端機顯示的新網址，授權後再按「${verb}」。調整仍保留在畫面上。`,
     );
   else if (status === 404)
     setNotice(
       level,
-      `${prefix}：伺服器找不到這次出圖的紀錄，可能已重新啟動並清理了舊紀錄。調整仍保留。` +
-        `請讓 AI 對 ${base.path} 重新執行 preview，收到新紀錄後再按${verb}。`,
+      `${prefix}：伺服器找不到這次出圖的紀錄，可能已重新啟動並清理了舊紀錄。` +
+        `請讓 AI 對 ${base.path} 重新執行 preview，收到新紀錄後再按「${verb}」。調整仍保留在畫面上。`,
     );
   // The server already names a failed re-shoot; do not say it twice.
   else
     setNotice(
       level,
-      `${reason.startsWith(prefix) ? '' : prefix + '：'}${reason.replace(/[。.]?$/, '。')}調整仍保留。`,
+      `${reason.startsWith(prefix) ? '' : prefix + '：'}${reason.replace(/[。.]?$/, '。')}調整仍保留在畫面上。`,
     );
 }
 
@@ -788,21 +792,21 @@ document.addEventListener('keydown', (event) => {
 let tool: Tool = 'move';
 let view: ViewName = '3d';
 const toolHints: Record<Tool, string> = {
-  move: '移動工具：拖曳手腕或腳踝的圓點，或拖曳箭頭沿單一座標軸移動，手肘與膝蓋自動彎曲。其他關節顯示旋轉圓環。',
+  move: '移動工具：拖曳手腕或腳踝的圓點，或拖曳箭頭沿單一座標軸移動，手肘與膝蓋會自動彎曲。選取其他關節時會顯示旋轉圓環。',
   rotate: '旋轉工具：點選圓點選取關節，拖曳彩色圓環旋轉。',
 };
 // Only drags of wrists and ankles keep the plane; a ring rotation moves children in all three axes.
 const planeHints: Record<ViewName, string> = {
   '3d': '',
-  front: '在正面視角拖曳手腕或腳踝只改變 X 與 Y。',
-  side: '在側面視角拖曳手腕或腳踝只改變 Y 與 Z。',
-  top: '在俯視視角拖曳手腕或腳踝只改變 X 與 Z。',
+  front: '在正面圖中拖曳手腕或腳踝只改變 X 與 Y。',
+  side: '在側面圖中拖曳手腕或腳踝只改變 Y 與 Z。',
+  top: '在俯視圖中拖曳手腕或腳踝只改變 X 與 Z。',
 };
 const cameraHints: Record<ViewName, string> = {
-  '3d': '拖曳空白處環視，右鍵或雙指拖曳平移，滾輪或雙指縮放。',
-  front: '拖曳空白處平移，滾輪或雙指縮放。',
-  side: '拖曳空白處平移，滾輪或雙指縮放。',
-  top: '拖曳空白處平移，滾輪或雙指縮放。',
+  '3d': '拖曳空白處旋轉視角，按住右鍵或雙指拖曳可平移，捲動滾輪或雙指可縮放。',
+  front: '拖曳空白處平移，捲動滾輪或雙指可縮放。',
+  side: '拖曳空白處平移，捲動滾輪或雙指可縮放。',
+  top: '拖曳空白處平移，捲動滾輪或雙指可縮放。',
 };
 function renderTools() {
   for (const button of viewButtons)

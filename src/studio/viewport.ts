@@ -87,11 +87,11 @@ export const bodyJoints = [
 export const isFinger = (name: string) => /Thumb|Index|Middle|Ring|Little/.test(name);
 export const fingerJoints: string[] = Object.values(VRMHumanBoneName).filter(isFinger);
 const messages = {
-  waiting: '等待首次出圖後顯示 3D 姿勢',
+  waiting: '等待首次出圖，出圖後會顯示 3D 姿勢',
   none: '目前沒有可顯示的姿勢',
   loading: '模型載入中…',
   missing: '找不到模型檔',
-  webgl: '無法建立 WebGL2，這個瀏覽器無法顯示 3D 畫面。',
+  webgl: '無法建立 WebGL2，因此這個瀏覽器無法顯示 3D 畫面。',
 };
 const svgNS = 'http://www.w3.org/2000/svg';
 const describe = (error: unknown) =>

@@ -15,7 +15,7 @@
     </header>
     <section class="pose" aria-labelledby="pose-heading">
       <h2 id="pose-heading" class="visually-hidden">目前姿勢</h2>
-      <p data-testid="empty" class="empty">尚無執行紀錄。等待 AI 出圖後，這裡會自動顯示姿勢與四視圖。</p>
+      <p data-testid="empty" class="empty">尚無執行紀錄。等 AI 出圖後，這裡會自動顯示姿勢與四視圖。</p>
       <div id="details" hidden>
         <p class="pose-id" data-testid="pose-id"></p>
         <dl class="facts">
@@ -25,7 +25,7 @@
           <dd id="model"></dd>
         </dl>
       </div>
-      <p data-testid="stale" class="notice" hidden>姿勢已更新，四視圖尚未重拍</p>
+      <p data-testid="stale" class="notice" hidden>姿勢已更新，但四視圖尚未重拍</p>
       <p data-testid="error" class="error" role="alert" hidden></p>
     </section>
     <div class="layout">
@@ -111,7 +111,7 @@
             </button>
             <button type="button" id="discard" data-testid="discard" disabled>放棄調整</button>
           </div>
-          <h3>未儲存的變更</h3>
+          <h3>未儲存的調整</h3>
           <ul class="edits" data-testid="edits"></ul>
           <p class="save-target">儲存到 <code data-testid="save-target"></code></p>
           <div class="actions">
@@ -126,7 +126,7 @@
             </p>
           </div>
           <p class="note">
-            按「儲存」才會寫入姿勢檔，「重拍」只產生四視圖。關閉或重新整理網頁會遺失未儲存的調整。
+            按「儲存」才會寫入姿勢檔，按「重拍」只會產生四視圖。關閉或重新整理網頁會遺失未儲存的調整。
           </p>
         </section>
         <figure class="shot">
