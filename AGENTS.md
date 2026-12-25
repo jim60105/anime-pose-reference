@@ -8,6 +8,8 @@
 
 說明文件與規格用臺灣正體中文，保留 OpenSpec 結構標題及 `SHALL`、`WHEN`、`THEN`。程式碼註解與 Git 提交訊息用英文。TypeScript 採嚴格模式與 NodeNext，匯入本機模組時使用 `.js` 副檔名。依 `.prettierrc` 使用單引號，行寬設為 105。
 
+專案採用 [AGPL-3.0-or-later](LICENSE)。新增相依套件或引用外部程式碼前，先確認其授權與 AGPLv3 相容。
+
 ## 程式架構與座標
 
 - `src/pose.ts` 以 Zod 4 定義姿勢格式。修改格式時從這裡產生型別與 JSON Schema。繼承姿勢時，新的旋轉向量會取代全部三軸，明確指定的指骨角度優先於手勢預設值。

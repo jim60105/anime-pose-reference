@@ -5,6 +5,7 @@ description: >-
   Use this skill to create or validate pose JSON, mirror a pose, adjust joints or
   camera settings, inspect a pose from four angles, or render matching color,
   silhouette, depth, normal, skeleton, and body-part images.
+license: AGPL-3.0-or-later
 ---
 
 # Pose a VRM avatar and render drawing references

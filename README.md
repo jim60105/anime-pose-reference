@@ -294,3 +294,15 @@ npx openspec list --specs
 `npm test` 會重新建置程式、Schema 和測試人偶，執行單元測試與無頭整合測試，最後以嚴格模式檢查 OpenSpec。若只想測試姿勢輸入，可在建置後執行 `node --test test/pose.test.mjs`。未指定自訂模型時，`npm run gallery` 會重建上方姿勢庫表格中的預覽圖。
 
 目前的行為規格記錄在 [pose-contract](openspec/specs/pose-contract/spec.md)、[headless-runtime](openspec/specs/headless-runtime/spec.md)、[reference-output](openspec/specs/reference-output/spec.md)。新增功能時執行 `npx openspec new change <name>`，再依照 `npx openspec status --change <name>` 的指示建立提案、設計、差異規格及工作清單。完成後執行 `npm test` 與 `npx openspec archive <name>`，再跑一次 `npm run spec`。
+
+## 授權
+
+[GNU AFFERO GENERAL PUBLIC LICENSE Version 3](LICENSE)
+
+Copyright (C) 2026 Jim Chen
+
+本程式為自由軟體，可依據自由軟體基金會發布的 GNU Affero 通用公共授權條款（第 3 版或任何後續版本）重新散布或修改。
+
+本程式以期望其有用而散布，但不提供任何保證，也不包含對適銷性或特定用途適用性的默示保證。詳情請參閱 GNU Affero 通用公共授權條款。
+
+內建人偶 `models/studio.vrm` 另依檔案內的 VRM 授權資訊散布，詳見[人偶說明](models/README.md#授權)。以 `--model` 載入的其他模型適用各自的授權。
