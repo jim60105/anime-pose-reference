@@ -6,6 +6,8 @@
 
 先讀 [OpenSpec 主規格](openspec/specs/)。若要改變公開行為，先執行 `npx openspec new change <name>`，依 `npx openspec status --change <name>` 建立提案、設計、差異規格與工作清單。實作通過 `npm test` 後，執行 `npx openspec archive <name>` 歸檔，再以 `npm run spec` 驗證主規格。
 
+`README.md` 只作為專案入口，使用說明寫在 `docs/`。改變公開行為時更新對應的頁面，新增頁面時也要更新 `docs/_sidebar.md`。
+
 說明文件與規格用臺灣正體中文，保留 OpenSpec 結構標題及 `SHALL`、`WHEN`、`THEN`。程式碼註解與 Git 提交訊息用英文。TypeScript 採嚴格模式與 NodeNext，匯入本機模組時使用 `.js` 副檔名。依 `.prettierrc` 使用單引號，行寬設為 105。
 
 專案採用 [AGPL-3.0-or-later](LICENSE)。新增相依套件或引用外部程式碼前，先確認其授權與 AGPLv3 相容。
@@ -53,7 +55,7 @@ node dist/cli.js preview wave-casual --out out/check
 node dist/cli.js render wave-casual --svg-reference --hand-detail --skeleton-occlusion --out out/reference
 ```
 
-`--skeleton-occlusion` 須搭配至少一種骨架輸出。重跑時舊檔可能留在目錄內，請依成功回應的 `files` 和 `skippedHands` 核對本次結果。圖層對齊與手部座標換算見 [README](README.md#在彩圖上編輯骨架)。
+`--skeleton-occlusion` 須搭配至少一種骨架輸出。重跑時舊檔可能留在目錄內，請依成功回應的 `files` 和 `skippedHands` 核對本次結果。圖層對齊與手部座標換算見[在彩圖上編輯骨架](docs/output/skeleton-svg.md)與[放大手部並將描線放回原圖](docs/output/hand-detail.md)。
 
 僅使用已獲授權、來源可信且內嵌資源的本機 VRM。私人模型留在專案外或 `characters/`，勿覆寫原檔。預覽與正式渲染都用 `--model` 指定同一檔案。衍生姿勢、影像與報告請存入 Git 忽略的 `out/`，勿提交私人模型、模型路徑或以私人模型產生的檔案。
 

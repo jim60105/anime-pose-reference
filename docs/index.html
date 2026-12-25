@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>anime-pose-reference</title>
+    <meta name="description" content="讓 AI 自己擺好 3D 人偶的姿勢，產生描繪 SVG 用的人體參考圖。" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/themes/core.min.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/themes/addons/core-dark.min.css"
+      media="(prefers-color-scheme: dark)"
+    />
+    <style>
+      :root {
+        --theme-color: #0e7178;
+        --color-text: #182229;
+        --font-family:
+          'Noto Sans TC', 'Noto Sans CJK TC', 'PingFang TC', 'Microsoft JhengHei UI', system-ui,
+          sans-serif;
+        --font-weight: 400;
+        --line-height: 1.75;
+        --modular-scale: 1.2;
+        --border-radius: 6px;
+        --link-underline-thickness: 1px;
+        --content-max-width: 54rem;
+        --sidebar-font-size: 0.9375rem;
+        --sidebar-name-font-size: 1.125rem;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --theme-color: #5cc4ca;
+          --color-bg: #141b20;
+          --color-text: #dbe3e5;
+        }
+      }
+
+      .markdown-section {
+        line-break: strict;
+      }
+    </style>
+  </head>
+  <body class="loading sidebar-group-underline">
+    <div id="app">載入中…</div>
+    <noscript>
+      這份文件需要 JavaScript 才能顯示。也可以在
+      <a href="https://github.com/jim60105/anime-pose-reference/tree/master/docs">GitHub</a> 閱讀
+      Markdown 原始檔。
+    </noscript>
+    <script>
+      window.$docsify = {
+        name: 'anime-pose-reference',
+        repo: 'jim60105/anime-pose-reference',
+        loadSidebar: true,
+        // Page links stay relative so they also work when the files are browsed on GitHub.
+        relativePath: true,
+        // Nested folders share the root sidebar; skip the 404 lookups.
+        alias: { '/.*/_sidebar.md': '/_sidebar.md' },
+        subMaxLevel: 2,
+        auto2top: true,
+        notFoundPage: true,
+        search: {
+          paths: 'auto',
+          placeholder: '搜尋文件',
+          noData: '找不到符合的內容',
+          depth: 2,
+          // github.io project sites share one origin, and therefore one search index store.
+          namespace: 'anime-pose-reference',
+        },
+        plugins: [
+          // The search plugin hard-codes its English result count, so translate it in place.
+          (hook) =>
+            hook.ready(() => {
+              const status = document.querySelector('.results-status');
+              if (!status) return;
+              new MutationObserver(() => {
+                const count = status.textContent.match(/^Found (\d+) results$/)?.[1];
+                if (count) status.textContent = `找到 ${count} 筆結果`;
+              }).observe(status, { childList: true });
+            }),
+        ],
+        copyCode: { buttonText: '複製', errorText: '複製失敗', successText: '已複製' },
+        pagination: {
+          previousText: '上一頁',
+          nextText: '下一頁',
+          crossChapter: true,
+          crossChapterText: true,
+        },
+      };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/docsify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/plugins/search.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/plugins/zoom-image.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify-copy-code@3.0.2/dist/docsify-copy-code.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify-pagination@2.10.1/dist/docsify-pagination.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-bash.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-json.min.js"></script>
+  </body>
+</html>
