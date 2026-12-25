@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Object3D, Vector3 } from 'three';
-import { editedAngles } from '../dist/edits.js';
+import { Object3D, Quaternion, Vector3 } from 'three';
+import { editedAngles, solvedReference } from '../dist/edits.js';
 import {
   applyIK,
+  bendDirection,
+  clampToPlane,
   diagnostics,
   localAngles,
   localRotation,
   nearestAngles,
   solveTwoBone,
+  targetFromWorld,
 } from '../dist/ik.js';
 import { fitAngles } from '../dist/limits.js';
 import { loadLimits } from '../dist/pose.js';
@@ -281,4 +284,154 @@ test('edited angles stay on the branch nearest to the previous value', () => {
   assert.deepEqual(editedAngles('head', [0, 100, 0], [0, 80, 0], limits, false), [0, 100, 0]);
   assert.deepEqual(editedAngles('head', [-0.0001, 1.23456, 0], [0, 0, 0], limits, false), [0, 1.235, 0]);
   assert.ok(!Object.is(editedAngles('head', [-0.0001, 0, 0], [0, 0, 0], limits, false)[0], -0));
+});
+
+test('plane-locked targets keep the third coordinate through applyIK', () => {
+  let seed = 0xd2a6;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const uniform = (lo, hi) => lo + random() * (hi - lo);
+  const axes = ['x', 'y', 'z'];
+  const world = (node) => node.getWorldPosition(new Vector3());
+  const kinds = ['reach', 'far', 'near', 'zero', 'straight', 'hips'];
+  const seen = new Set();
+  let worst = 0;
+  for (const legacy of [false, true])
+    for (let n = 0; n < 6000; n++) {
+      const kind = kinds[n % kinds.length];
+      const axis = axes[Math.floor(n / kinds.length) % 3];
+      const i = axes.indexOf(axis);
+      // VRM 0.x models rest facing -Z; three-vrm turns their scene around Y.
+      const scene = new Object3D();
+      if (legacy) scene.rotation.y = Math.PI;
+      const s = legacy ? -1 : 1;
+      const add = (parent, x, y, z) => {
+        const node = new Object3D();
+        node.position.set(x * s, y, z * s);
+        parent.add(node);
+        return node;
+      };
+      const [a, b] = [uniform(0.2, 0.35), uniform(0.2, 0.35)];
+      const hips = add(scene, uniform(-0.3, 0.3), uniform(0.6, 1.1), uniform(-0.3, 0.3));
+      const upper = add(hips, 0.18, 0.4, 0.02);
+      const lower = add(upper, a, 0, 0);
+      const hand = add(lower, b, 0, 0);
+      const spin = kind === 'hips' ? 170 : 20;
+      hips.quaternion.copy(
+        localRotation([uniform(-spin, spin), uniform(-spin, spin), uniform(-spin, spin)], legacy),
+      );
+      upper.quaternion.copy(
+        localRotation([uniform(-90, 90), uniform(-90, 90), uniform(-90, 90)], legacy),
+      );
+      if (kind !== 'straight')
+        lower.quaternion.copy(
+          localRotation([uniform(-30, 30), uniform(-140, -5), uniform(-30, 30)], legacy),
+        );
+      scene.updateMatrixWorld(true);
+      const root = world(upper);
+      const start = world(hand);
+      // The drag plane goes through the end; only the two in-plane coordinates move.
+      const inPlane = () => {
+        const v = new Vector3(uniform(-1, 1), uniform(-1, 1), uniform(-1, 1)).setComponent(i, 0);
+        return v.lengthSq() > 1e-6 ? v.normalize() : new Vector3(1, 1, 1).setComponent(i, 0).normalize();
+      };
+      let desired;
+      if (kind === 'far') desired = start.clone().addScaledVector(inPlane(), uniform(2, 5));
+      else if (kind === 'near' || kind === 'zero')
+        // Right next to the root within the plane, inside the |a - b| hole or exactly on its axis.
+        desired = root
+          .clone()
+          .addScaledVector(inPlane(), kind === 'zero' ? 0 : uniform(0, 0.02))
+          .setComponent(i, start.getComponent(i));
+      else desired = start.clone().addScaledVector(inPlane(), uniform(0, 0.3));
+      const target = clampToPlane(root, [a, b], desired, axis);
+      assert.equal(target.getComponent(i), start.getComponent(i));
+      const reach = target.distanceTo(root);
+      assert.ok(reach >= Math.abs(a - b) - 1e-9 && reach <= a + b + 1e-9, `${kind} ${reach}`);
+      // Too far stops at full extension, too near at the inner edge of the reachable shell.
+      if (kind === 'far') assert.ok(Math.abs(reach - (a + b)) < 1e-9);
+      if (kind === 'zero') {
+        const k = Math.abs(start.getComponent(i) - root.getComponent(i));
+        assert.ok(Math.abs(reach - Math.max(Math.abs(a - b), k)) < 1e-9, `${reach}`);
+      }
+      const bend = bendDirection(root, world(lower), start);
+      if (kind === 'straight') assert.equal(bend, null);
+      const pole = bend ?? new Vector3(uniform(-1, 1), uniform(-1, 1), 1);
+      const nodes = { hips, leftUpperArm: upper, leftLowerArm: lower, leftHand: hand };
+      const { bones } = applyIK(
+        { leftWrist: targetFromWorld(hips, target, pole, legacy) },
+        (name) => nodes[name],
+        legacy,
+      );
+      for (const [name, angles] of Object.entries(bones))
+        nodes[name].quaternion.copy(localRotation(angles, legacy));
+      scene.updateMatrixWorld(true);
+      const end = world(hand);
+      const lock = Math.abs(end.getComponent(i) - start.getComponent(i));
+      const error = end.distanceTo(target);
+      worst = Math.max(worst, lock, error);
+      assert.ok(lock < 1e-9 && error < 1e-9, `${kind} ${axis} ${legacy}: ${lock} ${error}`);
+      seen.add(kind);
+    }
+  assert.equal(seen.size, kinds.length);
+  assert.ok(worst < 1e-9);
+});
+
+test('bend direction of a limb and the IK target of a world point', () => {
+  const unit = (v) => assert.ok(Math.abs(v.length() - 1) < 1e-12);
+  // Straight within 1 cm, or an end on its root, has no bend direction.
+  assert.equal(bendDirection(point(), point(0.3), point(0.6)), null);
+  assert.equal(bendDirection(point(), point(0.3, 0.009), point(0.6)), null);
+  assert.equal(bendDirection(point(), point(0.3, 0.2), point()), null);
+  const bend = bendDirection(point(), point(0.3, 0, -0.1), point(0.5));
+  unit(bend);
+  near(bend, point(0, 0, -1));
+  const tilted = bendDirection(point(1, 1, 1), point(1.2, 1.3, 1), point(1, 1.5, 1));
+  unit(tilted);
+  near(tilted, point(1, 0, 0));
+  // targetFromWorld inverts the hips rotation, with the VRM 0.x flip, so applyIK lands on the point.
+  for (const legacy of [false, true]) {
+    const scene = new Object3D();
+    const hips = new Object3D();
+    scene.add(hips);
+    hips.position.set(0.1, 0.9, -0.2);
+    hips.rotation.set(0.3, 1.1, -0.4);
+    scene.updateMatrixWorld(true);
+    const goal = point(0.4, 1.2, 0.3);
+    const pole = point(0, 0, -1);
+    const t = targetFromWorld(hips, goal, pole, legacy);
+    assert.equal(t.relativeTo, 'hips');
+    const q = hips.getWorldQuaternion(new Quaternion());
+    if (legacy) q.multiply(new Quaternion(0, 1, 0, 0));
+    near(new Vector3(...t.offset).applyQuaternion(q).add(hips.getWorldPosition(point())), goal);
+    near(new Vector3(...t.poleDirection).applyQuaternion(q), pole);
+  }
+});
+
+test('a dragged limb keeps the fitted angles when the nearest form exceeds the limits more', () => {
+  const limits = loadLimits();
+  const same = (a, b) =>
+    assert.ok(
+      Math.abs(localRotation(a, false).dot(localRotation(b, false))) >= 1 - 1e-12,
+      `${a} vs ${b}`,
+    );
+  // Legal fitted elbow; next to the press angles the other form breaks the X limit.
+  const fitted = [-80, -120, 100];
+  const press = [0, -10, -4];
+  same(fitted, [100, -60, -80]);
+  assert.deepEqual(editedAngles('leftLowerArm', fitted, press, limits, false), [100, -60, -80]);
+  assert.deepEqual(solvedReference('leftLowerArm', fitted, press, limits), fitted);
+  assert.deepEqual(editedAngles('leftLowerArm', fitted, fitted, limits, true), fitted);
+  // Both forms exceed narrow limits; the fitted one exceeds them less and wins.
+  const narrow = { leftLowerArm: { x: [-10, 10], y: [-30, 30], z: [-10, 10] } };
+  const solved = [20, 40, 20];
+  const near = [-160, 140, -160];
+  assert.deepEqual(solvedReference('leftLowerArm', solved, near, narrow), solved);
+  // Without a difference the press angles stay the reference, so small drags keep their branch.
+  assert.deepEqual(solvedReference('leftLowerArm', [1, -121, -3], [0, -120, -4], limits), [0, -120, -4]);
+  assert.deepEqual(solvedReference('head', [0, 10, 0], [0, 0, 0], limits), [0, 0, 0]);
 });

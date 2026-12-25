@@ -49,3 +49,23 @@ export function editedAngles(
   checkAngles(bones, limits, clamp);
   return bones[bone]!;
 }
+
+/** Degrees by which the edited, unclamped form of `angles` exceeds the limits, over all axes. */
+function excess(bone: Bone, angles: Vec, previous: Vec, limits: Limits) {
+  return checkAngles(
+    { [bone]: editedAngles(bone, angles, previous, limits, false) },
+    limits,
+    false,
+  ).reduce((sum, { value, bounds: [lo, hi] }) => sum + Math.max(lo - value, value - hi), 0);
+}
+
+/**
+ * Branch reference for an IK-solved angle that a drag stores. `solved` is already fitted to the
+ * limits; a twist far from the press angles can make the form nearest `previous` exceed them more,
+ * which would warn falsely or, clamped, fold the limb. Then the fitted form is kept.
+ */
+export function solvedReference(bone: Bone, solved: Vec, previous: Vec, limits: Limits): Vec {
+  return excess(bone, solved, solved, limits) < excess(bone, solved, previous, limits)
+    ? solved
+    : previous;
+}

@@ -45,6 +45,13 @@ export function targetFromWorld(
 
 每個動畫影格最多求解一次，只保留最後一個指標位置。
 
+實作補充：
+
+- 肢體由 IK 控制時，求解以按下時的求解角度為起點，與旋轉相同，因此按下不會跳動。
+- 打直肢體的預設彎曲方向與肢體本身接近平行時，改用第二組方向：手臂為髖部座標的 `[0, -1, 0]`，腿依朝前或朝後為 `[0, 1, 0]` 或 `[0, -1, 0]`。
+- 第 5 步若依 `previous` 選出的等價角度超出限制，`fitAngles` 選出的角度卻沒有，改以後者為 `previous`，避免錯誤的警告與截斷。
+- 移動不超過 4 px 時不求解，點選不會出現暫時的調整。
+
 `clamp` 啟用時，`editedAngles` 可能截斷角度，第三軸因此可能改變。此時顯示既有的超限警告，以 `--clamp` 的結果為準。
 
 ### 視角
@@ -56,12 +63,13 @@ export function targetFromWorld(
 | 側面 YZ | −X，正交投影 | +Y | X |
 | 俯視 XZ | +Y，正交投影 | −Z | Y |
 
-側面沿用四視圖的角色右側。每種視角各有一組相機與 `OrbitControls`，建立控制前先設定 `camera.up`，因為控制器在建構時就會記錄上方向。同一時間只啟用一組，2D 視角設 `enableRotate = false`。切換視角時更新 `TransformControls.camera`，並先結束進行中的拖曳。首次進入 2D 視角時依角色邊界調整範圍，之後保留使用者的平移與縮放。
+側面沿用四視圖的角色右側。每種視角各有一組相機與 `OrbitControls`，建立控制前先設定 `camera.up`，因為控制器在建構時就會記錄上方向。同一時間只啟用一組，2D 視角設 `enableRotate = false`，並以左鍵與單指拖曳平移。切換視角時更新 `TransformControls.camera`，並先結束進行中的拖曳。首次進入 2D 視角時依角色邊界調整範圍，之後保留使用者的平移與縮放。
 
 ### 工具
 
 - 移動工具為預設。直接拖曳適用於 `leftHand`、`rightHand`、`leftFoot`、`rightFoot` 的標記，命中範圍與重疊時的選取順序沿用 `add-studio-joint-rotation`。
 - 3D 視角選取末端時，將 `TransformControls` 設為 `translate` 與 `world`，附加到已加入場景、位於末端的空物件，`showXY`、`showYZ`、`showXZ` 設為 `false`，只留三個單軸控制。中央控制的名稱含 `XY`，也會一併隱藏，自由移動由直接拖曳標記提供。位移經由上述第 4、5 步求解。放開後將空物件移回實際末端。2D 視角將固定軸的 `showX`、`showY` 或 `showZ` 設為 `false`。切換到旋轉控制前將三者恢復為 `true`，否則會隱藏對應的旋轉環。
+- 移動工具中，按下的位置同時落在可拖曳的標記與箭頭上時，標記優先，因為箭頭的命中範圍從標記中心開始向外延伸。按下的位置落在其他關節的旋轉圓環上時，則照舊由圓環優先，避免圓環在畫面上蓋住手腕或腳踝時無法旋轉。
 - 選取其他關節或使用旋轉工具時，沿用旋轉控制。快速鍵 `G` 為移動、`R` 為旋轉，焦點位於輸入元件時不攔截。
 - 供測試使用的 `data-testid`：`view-3d`、`view-front`、`view-side`、`view-top`、`tool-move`、`tool-rotate`。按鈕以 `aria-pressed` 表示狀態。
 

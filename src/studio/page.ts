@@ -1,5 +1,6 @@
-// Studio page: follows the server state over SSE, lets the user rotate joints in the 3D view, and
-// saves or re-shoots those edits. Text is only written through textContent.
+// Studio page: follows the server state over SSE, lets the user rotate joints and drag wrists and
+// ankles in the 3D view, and saves or re-shoots those edits. Text is only written through textContent.
+import { chains, type TargetKey } from '../chains.js';
 import { editedAngles, releasedTargets } from '../edits.js';
 import { checkAngles } from '../limits.js';
 import type { Bone, Vec } from '../pose.js';
@@ -29,6 +30,8 @@ import {
   createViewport,
   fingerJoints,
   type EditWarnings,
+  type Tool,
+  type ViewName,
   type Warning,
 } from './viewport.js';
 
@@ -74,6 +77,9 @@ const editList = $<HTMLUListElement>('[data-testid="edits"]');
 const undoButton = $<HTMLButtonElement>('#undo');
 const redoButton = $<HTMLButtonElement>('#redo');
 const discardButton = $<HTMLButtonElement>('#discard');
+const hint = $<HTMLParagraphElement>('#hint');
+const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-view]')];
+const toolButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-tool]')];
 
 // The token is only needed once; the cookie set with the page authorizes later requests.
 if (new URLSearchParams(location.search).has('token'))
@@ -265,6 +271,13 @@ const segments: Record<string, string> = {
   Intermediate: '中節',
   Distal: '遠節',
 };
+/** IK chain whose upper two bones a drag of this wrist or ankle edits. */
+const limbOf: Partial<Record<string, TargetKey>> = {
+  leftHand: 'leftWrist',
+  rightHand: 'rightWrist',
+  leftFoot: 'leftAnkle',
+  rightFoot: 'rightAnkle',
+};
 const targetNames: Record<string, string> = {
   leftWrist: '左手腕',
   rightWrist: '右手腕',
@@ -413,8 +426,15 @@ function renderEditor() {
   anglesBox.textContent =
     joint && info
       ? `${boneLabel(joint)}：${formatAngles(info.angles)}`
-      : '點選 3D 畫面中的圓點，或從清單選取關節，再拖曳彩色圓環旋轉。';
-  const warnings = info?.warnings ?? [];
+      : '點選 3D 畫面中的圓點，或從清單選取關節。移動工具可直接拖曳手腕與腳踝，其他關節拖曳彩色圓環旋轉。';
+  // A drag of a wrist or ankle edits the two bones above it, so their warnings are listed too.
+  const limb = joint ? limbOf[joint] : undefined;
+  const warnings = [
+    ...(info?.warnings ?? []),
+    ...(limb
+      ? chains[limb].slice(0, 2).flatMap((bone) => describeJoint(bone, edits)?.warnings ?? [])
+      : []),
+  ];
   warningList.hidden = !warnings.length;
   warningList.replaceChildren(
     ...warnings.map((w) => {
@@ -762,6 +782,60 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   step(event.shiftKey ? redo : undo);
 });
+
+// ---- Views and tools ------------------------------------------------------------------------
+
+let tool: Tool = 'move';
+let view: ViewName = '3d';
+const toolHints: Record<Tool, string> = {
+  move: '移動工具：拖曳手腕或腳踝的圓點，或拖曳箭頭沿單一座標軸移動，手肘與膝蓋自動彎曲。其他關節顯示旋轉圓環。',
+  rotate: '旋轉工具：點選圓點選取關節，拖曳彩色圓環旋轉。',
+};
+// Only drags of wrists and ankles keep the plane; a ring rotation moves children in all three axes.
+const planeHints: Record<ViewName, string> = {
+  '3d': '',
+  front: '在正面視角拖曳手腕或腳踝只改變 X 與 Y。',
+  side: '在側面視角拖曳手腕或腳踝只改變 Y 與 Z。',
+  top: '在俯視視角拖曳手腕或腳踝只改變 X 與 Z。',
+};
+const cameraHints: Record<ViewName, string> = {
+  '3d': '拖曳空白處環視，右鍵或雙指拖曳平移，滾輪或雙指縮放。',
+  front: '拖曳空白處平移，滾輪或雙指縮放。',
+  side: '拖曳空白處平移，滾輪或雙指縮放。',
+  top: '拖曳空白處平移，滾輪或雙指縮放。',
+};
+function renderTools() {
+  for (const button of viewButtons)
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  for (const button of toolButtons)
+    button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
+  hint.textContent = toolHints[tool] + (tool === 'move' ? planeHints[view] : '') + cameraHints[view];
+}
+function setTool(next: Tool) {
+  tool = next;
+  viewport.setTool(next);
+  renderTools();
+}
+for (const button of viewButtons)
+  button.addEventListener('click', () => {
+    view = button.dataset.view as ViewName;
+    viewport.setView(view);
+    renderTools();
+  });
+for (const button of toolButtons)
+  button.addEventListener('click', () => setTool(button.dataset.tool as Tool));
+document.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'g' && key !== 'r') return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
+    return;
+  if (dialog.open || dragging) return;
+  event.preventDefault();
+  setTool(key === 'g' ? 'move' : 'rotate');
+});
+renderTools();
 
 fingersButton.addEventListener('click', () => {
   const visible = fingersButton.getAttribute('aria-pressed') !== 'true';

@@ -4,7 +4,10 @@ import type { Bone, Pose, Vec } from './pose.js';
 
 export { chains };
 const eps = 1e-8;
-type Key = keyof typeof chains;
+export type ChainKey = keyof typeof chains;
+type Key = ChainKey;
+export type Axis = 'x' | 'y' | 'z';
+const axisIndex = { x: 0, y: 1, z: 2 } as const;
 const position = (node: Object3D) => node.getWorldPosition(new Vector3());
 const rotation = (node: Object3D) => node.getWorldQuaternion(new Quaternion());
 const magnitude = (v: Vector3) => Math.hypot(v.x, v.y, v.z);
@@ -113,6 +116,60 @@ export function nearestAngles(angles: Vec, previous: Vec): Vec {
   const second = near([x + 180, 180 - y, z + 180]);
   const cost = (v: Vec) => v.reduce((sum, a, i) => sum + Math.abs(a - previous[i]), 0);
   return cost(second) < cost(first) ? second : first;
+}
+
+/**
+ * Moves `target` into the reach of a two-bone limb rooted at `root` without changing its `axis`
+ * coordinate: the distance within the plane normal to `axis` is limited so that the full distance
+ * stays between |a - b| and a + b. A zero in-plane offset takes the first of the other two axes.
+ */
+export function clampToPlane(
+  root: Vector3,
+  [a, b]: [number, number],
+  target: Vector3,
+  axis: Axis,
+): Vector3 {
+  const i = axisIndex[axis];
+  const k = target.getComponent(i) - root.getComponent(i);
+  const planar = target.clone().sub(root).setComponent(i, 0);
+  const min = Math.sqrt(Math.max(0, (a - b) ** 2 - k * k));
+  const max = Math.sqrt(Math.max(0, (a + b) ** 2 - k * k));
+  const length = planar.length();
+  if (length <= eps) planar.set(0, 0, 0).setComponent(i === 0 ? 1 : 0, 1);
+  else planar.divideScalar(length);
+  return root
+    .clone()
+    .addScaledVector(planar, MathUtils.clamp(length, min, max))
+    .setComponent(i, target.getComponent(i));
+}
+
+/**
+ * Unit direction in which the middle joint bends: the part of `middle - root` perpendicular to
+ * `end - root`. Null for a limb that is straight within 1 cm or whose end sits on its root.
+ */
+export function bendDirection(root: Vector3, middle: Vector3, end: Vector3): Vector3 | null {
+  const line = end.clone().sub(root);
+  if (line.length() <= eps) return null;
+  const side = middle.clone().sub(root).projectOnPlane(line.normalize());
+  return side.length() < 0.01 ? null : side.normalize();
+}
+
+/** The IK target relative to `reference` (the hips) that places the limb end at world `point`. */
+export function targetFromWorld(
+  reference: Object3D,
+  point: Vector3,
+  pole: Vector3,
+  legacy: boolean,
+): NonNullable<NonNullable<Pose['ikTargets']>[ChainKey]> {
+  // Inverts the conversion in applyIK, including the VRM 0.x rest-facing flip.
+  const q = rotation(reference);
+  if (legacy) q.multiply(new Quaternion(0, 1, 0, 0));
+  q.invert();
+  return {
+    relativeTo: 'hips',
+    offset: point.clone().sub(position(reference)).applyQuaternion(q).toArray() as Vec,
+    poleDirection: pole.clone().applyQuaternion(q).toArray() as Vec,
+  };
 }
 
 type Measurement = { key: Key; target: Vector3; lengthsM: number[]; reachable: boolean };
