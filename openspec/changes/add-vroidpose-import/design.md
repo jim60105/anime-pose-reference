@@ -66,7 +66,9 @@ export function defaultId(file: string): string;
 ```ts
 const quaternion = z
   .looseObject({ x: z.number(), y: z.number(), z: z.number(), w: z.number() })
-  .refine((q) => Math.hypot(q.x, q.y, q.z, q.w) > 1e-6, { message: '四元數長度為零' });
+  .refine((q) => magnitude(q) > 1e-6 && Number.isFinite(magnitude(q)), {
+    message: '四元數長度為零或超出數值範圍',
+  }); // magnitude = Math.hypot(x, y, z, w)
 const hand = (prefix: 'L' | 'R') => z.string().regex(new RegExp(`^${prefix}_(Natural|Grip|V|Open|Index|Good)$`));
 const weight = z.number().min(0).max(1);
 const vroidSchema = z.looseObject({
@@ -87,11 +89,13 @@ const vroidSchema = z.looseObject({
 
 ```ts
 const name = (B[0].toLowerCase() + B.slice(1)) as Bone;
-const q = new Quaternion(v.x, -v.y, -v.z, v.w).normalize();
+const n = magnitude(v);
+const q = new Quaternion(v.x / n, -v.y / n, -v.z / n, v.w / n);
 bones[name] = fitAngles(localAngles(q, false), limits[name]).map(round) as Vec;
 ```
 
 - `round = (a: number) => Math.round(a * 1000) / 1000 || 0`（`|| 0` 把 −0 變成 0，與 `src/edits.ts` 的 `editedAngles` 一致）。
+- 以 `Math.hypot` 自行正規化，不用 Three 的 `normalize()`：後者先計算平方和，分量極大時會溢位，把旋轉變成零四元數並默默輸出靜止角度。
 - `limits = loadLimits()`，只用預設限制挑選等價角度；`fitAngles` 對沒有限制的骨骼原樣回傳。
 - 理由：Unity 與 VRM 1.0 的差別只有 X 軸方向相反（角色左方在 Unity 為 −X、在 VRM 1.0 為 +X）。以 M = diag(−1, 1, 1) 共軛後的四元數就是 `(x, −y, −z, w)`，和 `mirror` 的註解 `M R M` 相同。Context 的位置驗證證明不需要額外修正。
 - 替代方案：沿用第三方讀取器的手調修正。不採用，因為不加修正時四肢方向已與來源吻合，在脊椎或肩膀多乘的旋轉會改變下游四肢的世界方向。

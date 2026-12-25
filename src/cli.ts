@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Command, Option } from 'commander';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { resolve, join, dirname } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, resolve, join, dirname, relative, sep } from 'node:path';
 import {
   loadPose,
   loadLimits,
@@ -11,8 +11,12 @@ import {
   list,
   check,
   json,
+  documentJson,
+  parseSource,
+  libraryDirectory,
   root,
 } from './pose.js';
+import { convertVroid, defaultId } from './vroid.js';
 import { poseJob } from './job.js';
 import { newRun, recordRun } from './runs.js';
 import { run, serve } from './worker.js';
@@ -53,6 +57,29 @@ cli
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, json(result));
     } else print(result);
+  });
+cli
+  .command('import <file>')
+  .description('將 VRoid Studio 的 .vroidpose 轉成獨立的姿勢 JSON')
+  .option('--id <id>', '姿勢 ID，預設取自檔名')
+  .option('-o, --out <file>', '輸出的姿勢檔，已存在時不覆寫')
+  .action((file: string, { id, out }: { id?: string; out?: string }) => {
+    const target = out === undefined ? undefined : resolve(out);
+    const document = convertVroid(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), {
+      id: id ?? defaultId(file),
+      description: `由 VRoid Studio 姿勢檔 ${basename(file)} 轉換。`,
+      camera: readSource(join(libraryDirectory(), 'standing-neutral.json')).pose.camera,
+      schema:
+        target &&
+        relative(dirname(target), join(root, 'schemas/pose.v1.schema.json')).split(sep).join('/'),
+    });
+    const text = documentJson(document);
+    // Validated before anything is written, so a failed import never leaves a file behind.
+    const source = parseSource(target ?? resolve('import.json'), text);
+    if (!target) return void process.stdout.write(text);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, text, { flag: 'wx' });
+    print({ id: source.pose.id, file: target, warnings: check(source.pose).warnings });
   });
 function input(cmd: string) {
   return cli
