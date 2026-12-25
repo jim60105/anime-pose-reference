@@ -5,7 +5,7 @@
 ## 1. 匯入姿勢（需要本機資產）
 
 - [ ] 1.1 確認 `add-vroidpose-import` 已歸檔，且 `node dist/cli.js help import` 列出 `--id` 與 `-o, --out`。依 design.md D2 執行匯入迴圈。驗證：沒有 `FAIL` 輸出，`ls poses/vroid-*.json | wc -l` 為 52，`for f in poses/vroid-*.json; do node dist/cli.js validate "$f" > /dev/null || echo "INVALID $f"; done` 沒有輸出，`git status --short poses/` 只列出新增的 `vroid-*.json`。
-- [ ] 1.2 依 D4 取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery | tee out/vroid-gallery.log`，再還原五份手工姿勢的預覽圖。驗證：`ls previews/vroid-*.png | wc -l` 為 52，`git status --short previews/` 只列出新增的 `vroid-*.png`，`out/vroid-gallery.log` 含 52 行 `vroid-` 開頭的結果。
+- [ ] 1.2 依 D4 執行 `mkdir -p out && set -o pipefail && env -u ANIME_POSE_MODEL npm run gallery | tee out/vroid-gallery.log`，再還原五份手工姿勢的預覽圖。驗證：`ls previews/vroid-*.png | wc -l` 為 52，`git status --short previews/` 只列出新增的 `vroid-*.png`，`out/vroid-gallery.log` 含 52 行 `vroid-` 開頭的結果。
 - [ ] 1.3 依 D3 逐一開啟 `previews/<id>.png` 後改寫 52 份檔案的 `description`，其他欄位與順序不變。驗證：`grep -L '"description": "VRoid 姿勢集 ' poses/vroid-*.json` 沒有輸出，`git diff --stat -- poses/` 沒有修改五份手工姿勢，且 1.1 的 `validate` 迴圈仍無輸出。
 
 ## 2. 測試

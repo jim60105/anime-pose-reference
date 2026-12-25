@@ -70,7 +70,7 @@ done
 
 ### D4：預覽圖
 
-在匯入之後、撰寫描述之前，取消設定 `ANIME_POSE_MODEL` 後執行 `npm run gallery | tee out/vroid-gallery.log`，保留每份姿勢的 `clipped`、`missing`、`warnings` 供 D7 使用。它會重繪全部 57 張；五份手工姿勢沒有改動，執行 `git restore previews/standing-neutral.png previews/seated.png previews/look-back.png previews/wave-casual.png previews/hands-on-hips.png` 丟棄重繪結果，只提交 `previews/vroid-*.png`。
+在匯入之後、撰寫描述之前，執行 `mkdir -p out && set -o pipefail && env -u ANIME_POSE_MODEL npm run gallery | tee out/vroid-gallery.log`，保留每份姿勢的 `clipped`、`missing`、`warnings` 供 D7 使用。它會重繪全部 57 張；五份手工姿勢沒有改動，執行 `git restore previews/standing-neutral.png previews/seated.png previews/look-back.png previews/wave-casual.png previews/hands-on-hips.png` 丟棄重繪結果，只提交 `previews/vroid-*.png`。
 
 ### D5：測試
 
