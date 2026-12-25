@@ -178,12 +178,13 @@ code {
 /* ---- Top bar and page notices ---- */
 
 .bar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 24px;
   min-height: 56px;
-  padding: 8px 16px;
+  padding: 8px 72px 8px 16px; /* keeps the text clear of the GitHub corner */
   border-bottom: 1px solid var(--hairline);
   background: var(--panel);
 }
@@ -251,6 +252,27 @@ h1 {
   background: var(--caution-surface);
   color: var(--caution);
   font-weight: 500;
+}
+
+.github-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 56px;
+  height: 56px;
+}
+
+.github-corner:focus-visible {
+  outline-offset: -2px;
+}
+
+.github-corner svg {
+  display: block;
+  fill: var(--panel);
+}
+
+.github-corner .corner {
+  fill: var(--ink);
 }
 
 .notices > * {
@@ -728,6 +750,24 @@ figcaption {
   grid-column: 1 / -1;
 }
 
+/* ---- Footer ---- */
+
+.legal {
+  padding: 4px 16px;
+  border-top: 1px solid var(--hairline);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.legal a {
+  color: var(--secondary);
+}
+
+.legal a:hover {
+  color: var(--ink);
+}
+
 /* ---- Enlarged image ---- */
 
 dialog {
@@ -767,7 +807,7 @@ dialog form {
 @media (min-width: 800px) and (min-height: 560px) {
   body {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     height: 100dvh;
   }
 

@@ -603,6 +603,81 @@ test('studio command rejects bad options and busy ports', async (t) => {
   }
 });
 
+test('web page links to the license and the source code', async (t) => {
+  const dir = isolate();
+  const studio = await startStudio({ host: '127.0.0.1', port: 0 });
+  t.after(() => studio.close());
+  const backend = await connectBackend();
+  t.after(() => backend.close());
+  const context = await backend.browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(studio.urls[0]);
+  await page.getByTestId('empty').waitFor({ state: 'visible' });
+
+  // Neither depends on a run record.
+  const repository = 'https://github.com/jim60105/anime-pose-reference';
+  const footer = page.getByTestId('footer');
+  assert.equal(
+    (await footer.innerText()).trim(),
+    'AGPL-3.0 Licensed / Copyright © 2026 Jim Chen Jim@ChenJ.im',
+  );
+  const license = footer.getByRole('link', { name: 'AGPL-3.0 Licensed' });
+  assert.equal(await license.getAttribute('href'), `${repository}/blob/master/LICENSE`);
+  const mail = footer.getByRole('link', { name: 'Jim@ChenJ.im' });
+  assert.equal(await mail.getAttribute('href'), 'mailto:Jim@ChenJ.im');
+  const corner = page.getByRole('link', { name: '在 GitHub 查看原始碼' });
+  assert.equal(await corner.getAttribute('href'), repository);
+
+  // Leaving the page would drop unsaved edits, so both open a new tab.
+  await context.route('https://github.com/**', (route) => route.fulfill({ body: 'stub' }));
+  const opened = async (action, url) => {
+    const [popup] = await Promise.all([context.waitForEvent('page'), action()]);
+    await popup.waitForURL(url);
+    await popup.close();
+    assert.ok(page.url().startsWith(new URL(studio.urls[0]).origin), page.url());
+  };
+  await opened(() => license.click(), `${repository}/blob/master/LICENSE`);
+  await opened(() => corner.click(), repository);
+  await opened(() => corner.press('Enter'), repository);
+
+  await record(writePose(dir, 'pose-with-a-rather-long-name', { camera }));
+  await page.getByTestId('pose-id').waitFor({ state: 'visible' });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="sheet"] img').naturalWidth === 48,
+  );
+  const layout = () =>
+    page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+      const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.documentElement;
+      return {
+        footer: box('[data-testid="footer"]'),
+        main: box('.layout'),
+        corner: box('[data-testid="github-corner"]'),
+        others: ['#details', '#connection', '.toolbar'].map((selector) => [selector, box(selector)]),
+        page: { scrollWidth, clientWidth, scrollHeight, clientHeight },
+      };
+    });
+  const clearCorner = ({ corner, others, page: size }) => {
+    assert.equal(corner.top, 0);
+    assert.equal(corner.right, size.clientWidth);
+    for (const [selector, box] of others)
+      assert.ok(box.right <= corner.left || box.top >= corner.bottom, selector);
+  };
+
+  const wide = await layout();
+  clearCorner(wide);
+  assert.ok(Math.abs(wide.footer.bottom - 900) < 1, `footer ends at ${wide.footer.bottom}`);
+  assert.ok(wide.main.bottom <= wide.footer.top + 0.5);
+  assert.ok(wide.page.scrollHeight <= wide.page.clientHeight, 'the wide page does not scroll');
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  const narrow = await layout();
+  clearCorner(narrow);
+  assert.ok(narrow.main.bottom <= narrow.footer.top + 0.5);
+  assert.ok(Math.abs(narrow.footer.bottom - narrow.page.scrollHeight) < 1);
+  assert.ok(narrow.page.scrollWidth <= narrow.page.clientWidth, 'no horizontal scrolling');
+});
+
 test('web page follows the studio state in a browser', async (t) => {
   const dir = isolate();
   let studio = await startStudio({ host: '127.0.0.1', port: 0 });
