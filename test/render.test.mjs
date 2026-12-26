@@ -773,7 +773,7 @@ test('Chromium worker, projected geometry and data channels', { timeout: 120000 
   assert.deepEqual(skipped.skippedHands, { left: 'missing-wrist', right: 'missing-wrist' });
   assert.deepEqual(skipped.files.sort(), plain.files);
   for (const name of handFiles) assert.ok(existsSync(file('hands', name)));
-  pose('seated', { bones: { leftLowerLeg: [150, 0, 0] }, camera: { focalLengthMm: 200 } });
+  pose('seated', { bones: { leftLowerLeg: [170, 0, 0] }, camera: { focalLengthMm: 200 } });
   const result = await call('preview', path, '--clamp', '--out', file('sheet'));
   assert.equal(result.info.pid, worker.pid);
   assert.deepEqual(readdirSync(file('sheet')).sort(), ['debug_sheet.png', 'report.json']);

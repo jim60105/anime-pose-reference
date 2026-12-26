@@ -299,9 +299,9 @@ const defaults: Limits = {
   head: { x: [-60, 65], y: [-85, 85], z: [-50, 50] },
 };
 for (const s of ['left', 'right'] as const) {
-  defaults[`${s}LowerLeg`] = { x: [0, 135], y: [-15, 15], z: [-10, 10] };
+  defaults[`${s}LowerLeg`] = { x: [0, 155], y: [-30, 30], z: [-10, 10] };
   defaults[`${s}UpperLeg`] = { x: [-120, 20], y: [-55, 55], z: [-65, 65] };
-  defaults[`${s}LowerArm`] = { y: s === 'left' ? [-150, 5] : [-5, 150], z: [-150, 150], x: [-95, 95] };
+  defaults[`${s}LowerArm`] = { y: s === 'left' ? [-165, 5] : [-5, 165], z: [-150, 150], x: [-95, 95] };
   defaults[`${s}Hand`] = { x: [-95, 95], y: [-80, 80], z: [-85, 85] };
 }
 export function loadLimits(limitsFile?: string): Limits {

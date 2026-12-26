@@ -88,12 +88,25 @@ test('relative inheritance, presets, override and limits', () => {
     expand(p).rightRingDistal,
     expand({ handPreset: { right: 'fist' }, bones: {} }).rightRingDistal,
   );
-  assert.equal(check(p).warnings[0].value, 160);
-  assert.equal(check(p, true).pose.bones.leftLowerLeg[0], 135);
+  assert.deepEqual(check(p).warnings, [
+    { bone: 'leftLowerLeg', axis: 'x', value: 160, bounds: [0, 155], clamped: false },
+  ]);
+  assert.equal(check(p, true).pose.bones.leftLowerLeg[0], 155);
   assert.equal(p.bones.leftLowerLeg[0], 160);
   const custom = join(dir, 'limits.json');
   writeFileSync(custom, '{"leftLowerLeg":{"x":[0,100]}}');
   assert.equal(check(p, true, custom).pose.bones.leftLowerLeg[0], 100);
+});
+test('default limits for knee flexion, shin twist and elbow flexion', () => {
+  const warn = (bones) =>
+    check({ bones }).warnings.map(({ bone, axis, bounds }) => [bone, axis, bounds]);
+  assert.deepEqual(warn({ leftLowerLeg: [90, 30, 0], rightLowerLeg: [90, -30, 0] }), []);
+  assert.deepEqual(warn({ leftLowerLeg: [90, 35, 0] }), [['leftLowerLeg', 'y', [-30, 30]]]);
+  assert.equal(check({ bones: { leftLowerLeg: [90, 35, 0] } }, true).pose.bones.leftLowerLeg[1], 30);
+  assert.deepEqual(warn({ leftLowerLeg: [90, 0, 15] }), [['leftLowerLeg', 'z', [-10, 10]]]);
+  assert.deepEqual(warn({ leftLowerArm: [0, -165, 0], rightLowerArm: [0, 165, 0] }), []);
+  assert.deepEqual(warn({ leftLowerArm: [0, -170, 0] }), [['leftLowerArm', 'y', [-165, 5]]]);
+  assert.deepEqual(warn({ rightLowerArm: [0, 170, 0] }), [['rightLowerArm', 'y', [-5, 165]]]);
 });
 test('hand presets are mirror images', () => {
   for (const style of ['relaxed', 'open', 'fist', 'peace', 'point']) {

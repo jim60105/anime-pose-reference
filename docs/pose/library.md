@@ -16,7 +16,7 @@
 
 以下姿勢轉換自 initialK 發布的免費姿勢集 [VRoid Pose Collection](https://brand-new-tokyo.booth.pm/items/4662062)，使用條件見[授權](../license.md#姿勢資料授權)。ID 以 `vroid-` 開頭，後面接原檔名的編號與名稱。
 
-VRoid Studio 不限制膝蓋扭轉，因此多數姿勢的小腿會超出預設角度限制，執行 `validate` 時會列出警告。這些姿勢保留原本的角度，警告不影響出圖。
+VRoid Studio 不限制膝蓋的扭轉與側彎，因此多數姿勢的小腿會超出預設角度限制，其中以側彎（Z 軸）最常見，執行 `validate` 時會列出警告。這些姿勢保留原本的角度，警告不影響出圖。
 
 手勢權重低於 1 或比讚的那隻手，全部或部分手指的角度直接寫在 `bones`。以 `extends` 繼承這類姿勢時，只改 `handPreset` 不會改變已寫入的手指，須覆寫指骨角度。轉換規則見[匯入 VRoid Studio 姿勢](import.md)。
 

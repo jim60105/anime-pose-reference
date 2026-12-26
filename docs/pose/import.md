@@ -47,7 +47,7 @@ VRoid Studio 沒有說明權重的混合方式，程式假設手指從 T 姿勢�
 
 指定 `--out` 時，指令會在成功後的回應中以 `warnings` 列出超出限制的角度。省略 `--out` 時回應只有姿勢 JSON，請存檔後以 `validate` 查看警告。
 
-VRoid Studio 不限制膝蓋扭轉，因此多數姿勢的小腿會超出預設角度限制。匯入時保留原本的角度，若要比較截斷後的結果，可執行 `node dist/cli.js validate out/pose.json --clamp`。
+VRoid Studio 不限制膝蓋的扭轉與側彎，因此多數姿勢的小腿會超出預設角度限制。匯入時保留原本的角度，若要比較截斷後的結果，可執行 `node dist/cli.js validate out/pose.json --clamp`。
 
 ## 模型缺少選用骨骼
 

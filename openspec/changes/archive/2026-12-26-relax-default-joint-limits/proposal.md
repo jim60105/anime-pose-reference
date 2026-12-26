@@ -33,5 +33,5 @@
 - 測試：`test/pose.test.mjs`（第 92 行的截斷值與新增斷言）、`test/render.test.mjs`（第 776 行以 `leftLowerLeg: [150, 0, 0]` 觸發截斷的姿勢）。以新值在暫存複本執行完整的 `node --test test/*.test.mjs`，只有這兩處失敗，其餘 169 項通過。
 - CLI 行為：`--clamp` 的截斷結果改變，例如膝蓋彎曲 160 度的姿勢改截斷到 155 度；膝蓋彎曲在 135 至 155 度、小腿扭轉的絕對值在 15 至 30 度、手肘彎曲的絕對值在 150 至 165 度之間的角度不再出現警告。`--limits` 限制檔以骨骼為單位取代預設值，檔中列出的骨骼不受影響，未列出的骨骼改用新的預設值。
 - IK 與匯入：`fitAngles` 可能在等價的角度組合中選用不同的一組，但旋轉相同；未加 `--clamp` 時畫面不變。內建姿勢都沒有 `ikTargets`，已提交的預覽圖不受影響。
-- 文件：`docs/pose/library.md` 第 19 行、`docs/pose/import.md` 第 50 行。`docs/pose/format.md` 第 23 行（限制是經驗法則）仍然成立，不修改。`SKILL.md` 已提交的內容沒有提到具體限制；工作目錄中使用者尚未提交的 `SKILL.md` 修改寫到 `vroid-` 姿勢「most exceed the default joint limits」，放寬後仍有 39／52 份出現警告，敘述仍成立，本變更不碰這個檔案。
+- 文件：`docs/pose/library.md` 第 19 行、`docs/pose/import.md` 第 50 行。`docs/pose/format.md` 第 23 行（限制是經驗法則）仍然成立，不修改。`SKILL.md` 自提交 `40fe038` 起寫到 `vroid-` 姿勢「most exceed the default joint limits」，放寬後仍有 39／52 份出現警告，敘述仍成立，本變更不修改這個檔案。
 - 人工審查：無。三組新數值已由使用者核准；本變更沒有需要人工判斷品質的輸出。

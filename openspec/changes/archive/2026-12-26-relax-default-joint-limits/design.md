@@ -57,8 +57,9 @@
 `test/pose.test.mjs` 的 `relative inheritance, presets, override and limits` 測試，把第 91、92 行改成：
 
 ```js
-  assert.equal(check(p).warnings[0].value, 160);
-  assert.deepEqual(check(p).warnings[0].bounds, [0, 155]);
+  assert.deepEqual(check(p).warnings, [
+    { bone: 'leftLowerLeg', axis: 'x', value: 160, bounds: [0, 155], clamped: false },
+  ]);
   assert.equal(check(p, true).pose.bones.leftLowerLeg[0], 155);
 ```
 
@@ -66,17 +67,19 @@
 
 ```js
 test('default limits for knee flexion, shin twist and elbow flexion', () => {
-  const warn = (bones) => check({ bones }).warnings.map(({ bone, axis, bounds }) => [bone, axis, bounds]);
+  const warn = (bones) =>
+    check({ bones }).warnings.map(({ bone, axis, bounds }) => [bone, axis, bounds]);
   assert.deepEqual(warn({ leftLowerLeg: [90, 30, 0], rightLowerLeg: [90, -30, 0] }), []);
   assert.deepEqual(warn({ leftLowerLeg: [90, 35, 0] }), [['leftLowerLeg', 'y', [-30, 30]]]);
   assert.equal(check({ bones: { leftLowerLeg: [90, 35, 0] } }, true).pose.bones.leftLowerLeg[1], 30);
   assert.deepEqual(warn({ leftLowerLeg: [90, 0, 15] }), [['leftLowerLeg', 'z', [-10, 10]]]);
   assert.deepEqual(warn({ leftLowerArm: [0, -165, 0], rightLowerArm: [0, 165, 0] }), []);
   assert.deepEqual(warn({ leftLowerArm: [0, -170, 0] }), [['leftLowerArm', 'y', [-165, 5]]]);
+  assert.deepEqual(warn({ rightLowerArm: [0, 170, 0] }), [['rightLowerArm', 'y', [-5, 165]]]);
 });
 ```
 
-`check()` 只讀取 `bones`，因此可直接傳入 `{ bones }`。規劃時以這段測試確認：新值下通過，舊值下失敗。
+`check()` 只讀取 `bones`，因此可直接傳入 `{ bones }`。左右手肘的上限在 `defaults` 中分開寫，因此兩側都要測超出上限的情況。這段測試在新值下通過，舊值下失敗。
 
 `test/render.test.mjs` 第 776 行把 `leftLowerLeg: [150, 0, 0]` 改成 `leftLowerLeg: [170, 0, 0]`，其餘不變。這段測試要的是「`--clamp` 會截斷某個角度」，170 度在新值下仍超出並截斷到 155 度。
 
