@@ -99,19 +99,21 @@ Read `files` in the JSON response to see what this run wrote, because older file
 
 ## Trace the references into an SVG
 
+Trace from `skeleton-overlay.png` by default. It shows the skeleton on top of the color image, so joints and contours can be read together. Use the other files to support it.
+
 | File | Use it for |
 | --- | --- |
-| `color.png` | Trace outlines and surface shapes. |
+| `skeleton-overlay.png` | Primary reference. Place joints and trace outlines from this image. |
+| `color.png` | Check outlines and surface shapes that the skeleton lines cover. |
 | `skeleton.svg` | Read joint centers and limb directions as pixel coordinates. |
-| `skeleton-overlay.png` | View the skeleton on top of the color image. |
 | `hand-left.png`, `hand-right.png` | Trace the fingers at four times the original size. |
 | `hand-left.svg`, `hand-right.svg` | Read finger joints in the matching close-up. |
 | `silhouette.png`, `part_id.png` | Check the outer contour and where body parts meet. |
 | `depth.png`, `normal.png` | Decide which part is in front and how surfaces turn. |
 
 1. Set the drawing's `viewBox` to the pixel size of `color.png`. `skeleton.svg` uses the same coordinates, with the origin at the top left, X to the right, and Y down.
-2. Look at `color.png` and `skeleton-overlay.png`, then place the head, torso, and limbs along the joints. Select a joint by ID, such as `joint-leftHand`, or every segment of a bone by attribute, such as `[data-edge="edge-leftLowerArm-leftHand"]`. Left and right follow the avatar.
-3. Trace contours from `color.png`. The skeleton marks joint centers inside the body, so do not use its lines as outlines.
+2. Open `skeleton-overlay.png` first, then place the head, torso, and limbs along the joints. For exact coordinates, use `skeleton.svg`. Select a joint by ID, such as `joint-leftHand`, or every segment of a bone by attribute, such as `[data-edge="edge-leftLowerArm-leftHand"]`. Left and right follow the avatar.
+3. Trace contours from `skeleton-overlay.png`, and check `color.png` where a skeleton line hides an edge. The skeleton marks joint centers inside the body, so do not use its lines as outlines.
 4. Order the shapes by what is in front. Solid skeleton lines are `visible`, dashed lines are `occluded`, and translucent lines are `unknown`. Resolve `unknown` segments by checking the color and depth images.
 5. Trace each hand over its close-up, then map it back. A point `(u, v)` in the close-up is `(x0 + u / 4, y0 + v / 4)` in the full image, where `x0` and `y0` are `data-x` and `data-y` on the root of the hand SVG. For a whole group, use `transform="translate(x0 y0) scale(0.25)"` with the numbers filled in.
 6. Add hair, clothing, and facial features on top of the traced body. The built-in mannequin has no hair or clothing. If they change the silhouette, render a suitable avatar with `--model`.
